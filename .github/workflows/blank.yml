@@ -1714,7 +1714,7 @@ jobs:
                               shape = CircleShape,
                               colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
                           ) {
-                              Text("⏻", fontSize = 21.sp, fontWeight = FontWeight.Black)
+                              Text("📵", fontSize = 17.sp)
                           }
                           if (isAdminAccount) {
                               Box(contentAlignment = Alignment.TopEnd) {
