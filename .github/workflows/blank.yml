@@ -1708,13 +1708,11 @@ jobs:
                           horizontalArrangement = Arrangement.SpaceBetween,
                           verticalAlignment = Alignment.CenterVertically
                       ) {
-                          Button(
+                          TextButton(
                               onClick = { showAccountMenu = true },
-                              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-                              shape = CircleShape,
-                              colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
+                              contentPadding = PaddingValues(6.dp)
                           ) {
-                              Text("📵", fontSize = 17.sp)
+                              Text("📵", fontSize = 22.sp)
                           }
                           if (isAdminAccount) {
                               Box(contentAlignment = Alignment.TopEnd) {
