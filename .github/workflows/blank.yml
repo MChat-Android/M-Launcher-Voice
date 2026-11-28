@@ -973,7 +973,8 @@ jobs:
                                   vipMembershipStatus = vipMembershipStatus,
                                   isAdminAccount = isAdminAccount,
                                   onGoogleSignIn = { startGoogleSignIn() },
-                                  onLogout = { signOutAccount() }
+                                  onLogout = { signOutAccount() },
+                                  onRequestAccountDeletion = { openAccountDeletionEmail() }
                               )
                           } else {
                               MAsistenLoginScreen(
@@ -1092,6 +1093,24 @@ jobs:
                       }
                   } catch (e: Exception) {
                       message = "Tidak dapat mengaktifkan widget: ${e.message}"
+                  }
+              }
+
+              private fun openAccountDeletionEmail() {
+                  val user = FirebaseAuth.getInstance().currentUser
+                  val email = user?.email.orEmpty()
+                  val uid = user?.uid.orEmpty()
+                  val body = "Halo Admin M Asisten, saya meminta penghapusan akun dan data. Email: $email. Firebase UID: $uid. Mohon konfirmasi setelah selesai."
+                  val intent = Intent(Intent.ACTION_SENDTO).apply {
+                      data = Uri.parse("mailto:m.suara.pintar@gmail.com")
+                      putExtra(Intent.EXTRA_SUBJECT, "Permintaan Penghapusan Akun M Asisten")
+                      putExtra(Intent.EXTRA_TEXT, body)
+                  }
+                  try {
+                      startActivity(intent)
+                  } catch (_: Exception) {
+                      message = "Kirim permintaan ke m.suara.pintar@gmail.com. Sertakan email akun dan Firebase UID: $uid"
+                      android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
                   }
               }
 
@@ -1439,10 +1458,13 @@ jobs:
               vipMembershipStatus: String,
               isAdminAccount: Boolean,
               onGoogleSignIn: () -> Unit,
-              onLogout: () -> Unit
+              onLogout: () -> Unit,
+              onRequestAccountDeletion: () -> Unit
           ) {
               val isEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
               var showVipPlus by remember { mutableStateOf(false) }
+              var showAccountMenu by remember { mutableStateOf(false) }
+              var showDeleteAccountConfirm by remember { mutableStateOf(false) }
               var selectedVipPlan by remember { mutableStateOf("VIP Bulanan (30 hari)") }
               var payerName by remember { mutableStateOf("") }
               var transferReference by remember { mutableStateOf("") }
@@ -1683,9 +1705,17 @@ jobs:
                           modifier = Modifier
                               .fillMaxWidth()
                               .padding(top = 30.dp),
-                          horizontalArrangement = Arrangement.End,
+                          horizontalArrangement = Arrangement.SpaceBetween,
                           verticalAlignment = Alignment.CenterVertically
                       ) {
+                          Button(
+                              onClick = { showAccountMenu = true },
+                              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                              shape = CircleShape,
+                              colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
+                          ) {
+                              Text("⏻", fontSize = 21.sp, fontWeight = FontWeight.Black)
+                          }
                           if (isAdminAccount) {
                               Box(contentAlignment = Alignment.TopEnd) {
                                   OutlinedButton(
@@ -2013,7 +2043,7 @@ jobs:
                           "7. Pembayaran VIP dan pembagian data" to "Pembayaran VIP pada versi ini dilakukan melalui transfer manual SeaBank dan diperiksa oleh admin. Saat Anda mengirim konfirmasi, aplikasi mengirim ID akun, nama dan email akun yang tersedia, paket yang dipilih, nominal, metode pembayaran, nama pengirim, referensi transfer jika diisi, serta status dan waktu permintaan ke Cloud Firestore. Admin yang berwenang dapat melihat data yang diperlukan untuk mencocokkan mutasi dan memutuskan verifikasi atau penolakan. Aplikasi tidak memproses nomor kartu, PIN, kata sandi bank, atau OTP dan saat ini tidak menyediakan unggahan bukti transfer. Jangan mengirim data rahasia perbankan melalui kolom konfirmasi.",
                           "8. Iklan dan layanan pihak ketiga" to "Kode aplikasi menyertakan Google Mobile Ads SDK. Versi saat ini menggunakan ID aplikasi dan unit iklan pengujian milik Google untuk pengembangan/pengujian, bukan ID iklan produksi milik M Asisten. SDK atau layanan Google dapat memproses informasi perangkat, diagnostik, interaksi iklan, atau pengenal yang diizinkan sistem untuk menyediakan dan mengukur layanan sesuai konfigurasi serta kebijakan Google. Google Sign-In, Firebase Authentication, dan Cloud Firestore juga memproses data yang diperlukan untuk fungsi akun dan keanggotaan. Data dapat diproses oleh penyedia layanan tersebut sesuai ketentuan privasi mereka. M Asisten tidak menjual data pribadi pengguna.",
                           "9. Penyimpanan, keamanan, dan masa retensi" to "Pengaturan tertentu dan cache keanggotaan disimpan secara lokal pada perangkat. Data akun, keanggotaan, dan permintaan pembayaran yang diperlukan untuk layanan disimpan pada layanan Firebase yang digunakan aplikasi. Data dikirim melalui koneksi layanan yang disediakan Google/Firebase; akses ke data dibatasi oleh autentikasi dan aturan keamanan layanan. Tidak ada sistem elektronik yang dapat dijamin 100% bebas risiko, sehingga pengguna tetap perlu menjaga keamanan perangkat dan akun Google. Data disimpan selama diperlukan untuk menyediakan layanan, memeriksa transaksi, menjaga keamanan, dan memenuhi kewajiban yang berlaku. Jangka retensi khusus untuk arsip transaksi dan penghapusan data akan ditetapkan dan diumumkan sebelum layanan dirilis secara publik.",
-                          "10. Hak pengguna dan penghapusan data" to "Anda dapat berhenti menggunakan fitur suara, menonaktifkan widget, keluar dari akun Google melalui aplikasi, atau mencabut izin perangkat melalui Pengaturan Android. Keluar dari akun tidak sama dengan menghapus data akun di server. Mekanisme permintaan penghapusan akun dan data secara menyeluruh, termasuk jalur dari luar aplikasi, belum tersedia pada versi pengembangan ini dan harus diselesaikan sebelum rilis publik apabila pembuatan akun tetap disediakan. Permintaan penghapusan nantinya akan mencakup data akun dan data terkait pada layanan Firebase, dengan pengecualian terbatas jika penyimpanan diwajibkan untuk keamanan, pencegahan penyalahgunaan, atau kewajiban hukum. Jangan menganggap data server telah terhapus hanya dengan menghapus aplikasi dari perangkat.",
+                          "10. Hak pengguna dan penghapusan data" to "Anda dapat keluar dari akun melalui tombol pengaturan akun di kiri atas beranda. Untuk meminta penghapusan akun dan data, pilih Penghapusan Akun; aplikasi email akan menyiapkan pesan ke m.suara.pintar@gmail.com beserta email akun dan Firebase UID. Pada proyek Firebase paket Spark, permintaan ini diproses secara manual oleh pengelola; membuka atau mengirim email tidak langsung menghapus akun maupun data di server. Pengelola perlu memverifikasi pemohon dan memproses penghapusan akun Firebase Authentication serta data terkait di Firestore. Data yang wajib disimpan berdasarkan hukum dapat dikecualikan. Menghapus aplikasi atau keluar dari akun saja tidak menghapus data server.",
                           "11. Anak-anak dan penggunaan yang aman" to "M Asisten bukan aplikasi yang dirancang khusus untuk mengumpulkan data anak. Jika anak menggunakan perangkat, orang tua atau wali perlu mendampingi penggunaan, terutama saat memberikan izin mikrofon, kamera, atau login akun. Jangan memasukkan informasi sensitif, kata sandi, PIN, OTP, atau informasi keuangan rahasia ke dalam perintah suara maupun kolom aplikasi.",
                           "12. Perubahan kebijakan" to "Kebijakan ini dapat diperbarui jika fitur, layanan pihak ketiga, atau ketentuan hukum berubah. Versi terbaru akan ditampilkan pada bagian Kebijakan & Privasi di dalam aplikasi beserta tanggal pembaruannya. Jika perubahan berdampak penting pada cara data diproses, pengguna akan diberi pemberitahuan melalui sarana yang tersedia.",
                           "13. Kontak pengelola" to "Nama aplikasi: M Asisten. Email kontak resmi untuk pertanyaan privasi, permintaan akses atau penghapusan data, dan komunikasi terkait layanan: m.suara.pintar@gmail.com."
@@ -2030,7 +2060,7 @@ jobs:
                           "7. VIP Payments and Data Sharing" to "In this version, VIP payments are made by manual SeaBank bank transfer and reviewed by an administrator. When you submit a payment confirmation, the app sends your account ID, available account name and email, selected plan, amount, payment method, sender name, transfer reference if provided, and request status and time to Cloud Firestore. Authorized administrators can view the information needed to match the transfer with bank transaction records and decide whether to approve or reject the request. The app does not process card numbers, bank PINs, bank passwords, or OTPs, and it currently does not provide an in-app payment receipt upload feature. Do not submit confidential banking information in the confirmation fields.",
                           "8. Advertising and Third-Party Services" to "The application code includes the Google Mobile Ads SDK. The current version uses Google test app and ad unit IDs for development and testing, not M Asisten production advertising IDs. The SDK or Google services may process device information, diagnostics, ad interactions, or identifiers permitted by the system to provide and measure services in accordance with their configuration and Google policies. Google Sign-In, Firebase Authentication, and Cloud Firestore also process data required for account and membership features. Data may be processed by these service providers under their respective privacy terms. M Asisten does not sell users’ personal data.",
                           "9. Storage, Security, and Retention" to "Certain settings and membership cache data are stored locally on your device. Account, membership, and payment request data required to provide the service are stored in the Firebase services used by the app. Data is transmitted through connections provided by Google and Firebase; access is restricted through authentication and service security rules. No electronic system can be guaranteed to be 100% risk-free, so users should protect their devices and Google accounts. Data is retained for as long as necessary to provide the service, review transactions, maintain security, and meet applicable obligations. Specific retention periods for transaction records and data deletion procedures will be established and announced before public release.",
-                          "10. User Rights and Data Deletion" to "You can stop using voice features, disable the floating widget, sign out of your Google account through the app, or revoke device permissions in Android Settings. Signing out is not the same as deleting account data from the server. A complete account and data deletion request process, including a method available outside the app, is not yet available in this development version and must be completed before public release if account creation remains available. Future deletion requests will cover account data and related data in Firebase services, subject to limited exceptions where retention is required for security, abuse prevention, or legal obligations. Do not assume server data has been deleted simply by uninstalling the app.",
+                          "10. User Rights and Data Deletion" to "You can sign out using the account settings button at the top left of the home screen. To request account and data deletion, select Account Deletion; the email app will prepare a message to m.suara.pintar@gmail.com containing the account email and Firebase UID. Under the Firebase Spark plan, this request is processed manually by the administrator; opening or sending the email does not immediately delete the account or server data. The administrator must verify the requester and process deletion of the Firebase Authentication account and related Firestore data. Records required by law may be excluded. Uninstalling the app or signing out alone does not delete server data.",
                           "11. Children and Safe Use" to "M Asisten is not an app specifically designed to collect children’s data. If a child uses the device, a parent or guardian should supervise use, especially when granting microphone or camera permissions or signing in to an account. Do not enter sensitive information, passwords, PINs, OTPs, or confidential financial information into voice commands or app fields.",
                           "12. Policy Changes" to "This policy may be updated if app features, third-party services, or legal requirements change. The latest version will be displayed in the Policy & Privacy section of the app together with its update date. If a change materially affects how data is processed, users will be notified through available communication channels.",
                           "13. Administrator Contact" to "App name: M Asisten. Official contact email for privacy questions, data access or deletion requests, and service-related communications: m.suara.pintar@gmail.com."
@@ -2127,6 +2157,59 @@ jobs:
                       )
                       Spacer(Modifier.height(12.dp))
                   }
+                  if (showAccountMenu) {
+                      AlertDialog(
+                          onDismissRequest = { showAccountMenu = false },
+                          containerColor = Panel,
+                          title = { Text(if (isEnglish) "ACCOUNT SETTINGS" else "PENGATURAN AKUN", color = Cyan, fontWeight = FontWeight.ExtraBold) },
+                          text = {
+                              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                  Text(googleAccountEmail, color = Muted, fontSize = 11.sp)
+                                  OutlinedButton(
+                                      onClick = { showAccountMenu = false; onLogout() },
+                                      modifier = Modifier.fillMaxWidth(),
+                                      colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                                  ) { Text("LOG OUT", fontWeight = FontWeight.Bold) }
+                                  Button(
+                                      onClick = { showAccountMenu = false; showDeleteAccountConfirm = true },
+                                      modifier = Modifier.fillMaxWidth(),
+                                      colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
+                                  ) { Text(if (isEnglish) "ACCOUNT DELETION" else "PENGHAPUSAN AKUN") }
+                              }
+                          },
+                          confirmButton = { TextButton(onClick = { showAccountMenu = false }) { Text(if (isEnglish) "CLOSE" else "TUTUP", color = Cyan) } }
+                      )
+                  }
+
+                  if (showDeleteAccountConfirm) {
+                      AlertDialog(
+                          onDismissRequest = { showDeleteAccountConfirm = false },
+                          containerColor = Color(0xFF241313),
+                          title = { Text(if (isEnglish) "REQUEST ACCOUNT DELETION?" else "AJUKAN PENGHAPUSAN AKUN?", color = Color(0xFFFF6B6B), fontWeight = FontWeight.ExtraBold) },
+                          text = {
+                              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  Text(
+                                      if (isEnglish) "Your email app will open with a prepared request to the M Asisten administrator. Your account and server data are not deleted until the administrator processes the request."
+                                      else "Aplikasi email akan terbuka dengan pesan permintaan untuk admin M Asisten. Akun dan data di server belum terhapus sampai admin memproses permintaan.",
+                                      color = Color.White, fontSize = 12.sp, lineHeight = 18.sp
+                                  )
+                                  Text(
+                                      if (isEnglish) "deleting your data means all related account data will be removed after the request is processed."
+                                      else "dengan menghapus data, maka seluruh data terkait akun akan dihapus setelah permintaan diproses.",
+                                      color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                                  )
+                              }
+                          },
+                          confirmButton = {
+                              Button(
+                                  onClick = { showDeleteAccountConfirm = false; onRequestAccountDeletion() },
+                                  colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
+                              ) { Text(if (isEnglish) "CONTINUE TO EMAIL" else "LANJUTKAN KE EMAIL") }
+                          },
+                          dismissButton = { TextButton(onClick = { showDeleteAccountConfirm = false }) { Text(if (isEnglish) "CANCEL" else "BATAL", color = Cyan) } }
+                      )
+                  }
+
                   if (showAdminPanel && isAdminAccount) {
                       AlertDialog(
                           onDismissRequest = { showAdminPanel = false },
@@ -2533,6 +2616,8 @@ jobs:
                                           }
                                       }
                                   }
+                                  Spacer(Modifier.height(8.dp))
+                                  Text(if (isEnglish) "Prices may change at any time." else "Harga sewaktu-waktu dapat berubah.", color = Muted, fontSize = 9.sp)
                                   Spacer(Modifier.height(8.dp))
                                   Text(if (isEnglish) "Current selection: ${selectedVipPlan.replace("VIP", "VIP")}" else "Pilihan saat ini: ${selectedVipPlan.replace("VIP", "VIP")}", color = Color.White, fontSize = 11.sp)
                                   Spacer(Modifier.height(10.dp))
