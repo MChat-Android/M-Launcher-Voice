@@ -2542,7 +2542,7 @@ jobs:
                                           colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF202124))) {
                                           Text(mAsistenUiText("G   LANJUTKAN DENGAN GOOGLE", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                       }
-                                  } else {
+                                  } else if (isVipPlus) {
                                       Text(mAsistenUiText("Akun: ", isEnglish) + googleAccountEmail, color = Muted, fontSize = 10.sp)
                                       Spacer(Modifier.height(8.dp))
                                       OutlinedButton(
