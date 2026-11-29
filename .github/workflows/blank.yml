@@ -6075,19 +6075,23 @@ jobs:
                   val wantsWhatsAppContact =
                       startsWhatsAppContactAction ||
                       (mentionsWhatsApp && (
-                          text.startsWith("buka pesan ") ||
-                          text.startsWith("buka chat ") ||
-                          text.startsWith("buka percakapan ") ||
-                          text.startsWith("telepon ") ||
-                          text.startsWith("telpon ") ||
-                          text.startsWith("telp ") ||
-                          text.startsWith("panggil ") ||
-                          text.startsWith("hubungi ")
+                          text.contains("kontak") ||
+                          text.contains("contact") ||
+                          text.contains("pesan") ||
+                          text.contains("message") ||
+                          text.contains("chat") ||
+                          text.contains("percakapan") ||
+                          text.contains("telepon") ||
+                          text.contains("telpon") ||
+                          text.contains("telp") ||
+                          text.contains("panggil") ||
+                          text.contains("hubungi") ||
+                          text.contains("buka")
                       ))
                   if (wantsWhatsAppContact) {
                       val contactQuery = text
                           .replace(
-                              Regex("^(?:tolong\\s+)?(?:cari\\s+(?:kontak\\s+)?|buka\\s+(?:pesan|chat|percakapan)(?:\\s+dengan)?\\s*|(?:chat|percakapan|pesan)(?:\\s+dengan)?\\s*|(?:telepon|telpon|telp|panggil)(?:\\s+(?:kontak|whatsapp|wa))?\\s*|hubungi\\s+)"),
+                              Regex("^(?:tolong\\s+)?(?:cari\\s+(?:kontak\\s+)?|buka\\s+(?:kontak|contact|pesan|chat|percakapan)(?:\\s+(?:whatsapp|wa))?(?:\\s+dengan)?\\s*|(?:kontak|contact)(?:\\s+(?:whatsapp|wa))?\\s*|(?:chat|percakapan|pesan)(?:\\s+(?:whatsapp|wa))?(?:\\s+dengan)?\\s*|(?:telepon|telpon|telp|panggil)(?:\\s+(?:kontak|whatsapp|wa))?\\s*|hubungi\\s+)"),
                               ""
                           )
                           .replace(Regex("^(?:whatsapp|wa)\\s+"), "")
