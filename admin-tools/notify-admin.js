@@ -92,9 +92,9 @@ async function main() {
   const payments = await db().collection("vip_payment_requests")
     .where("createdAt", ">", cursor)
     .where("createdAt", "<=", cutoff)
-    .where("status", "==", "PENDING_REVIEW")
     .get();
   for (const doc of payments.docs) {
+    if (doc.get("status") !== "PENDING_REVIEW") continue;
     await sendOnce(
       "payment_" + doc.id,
       "VIP_PAYMENT_PENDING",
