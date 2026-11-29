@@ -1944,6 +1944,20 @@ jobs:
                           ) {
                               Text("📵", fontSize = 22.sp)
                           }
+                          OutlinedButton(
+                              onClick = { checkMAsistenUpdate() },
+                              enabled = !updateChecking,
+                              modifier = Modifier.height(36.dp),
+                              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                              border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan),
+                              colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
+                          ) {
+                              if (updateChecking) {
+                                  CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
+                                  Spacer(Modifier.width(6.dp))
+                              }
+                              Text("UPDATE", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                          }
                           if (isAdminAccount) {
                               Box(contentAlignment = Alignment.TopEnd) {
                                   OutlinedButton(
@@ -1975,19 +1989,6 @@ jobs:
                       }
                       Spacer(Modifier.height(8.dp))
 
-                      OutlinedButton(
-                          onClick = { checkMAsistenUpdate() },
-                          enabled = !updateChecking,
-                          modifier = Modifier.fillMaxWidth().height(46.dp),
-                          border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan),
-                          colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
-                      ) {
-                          if (updateChecking) {
-                              CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
-                              Spacer(Modifier.width(9.dp))
-                          }
-                          Text(if (updateChecking) "MEMERIKSA PEMBARUAN..." else "PERIKSA PEMBARUAN")
-                      }
                       if (updateMessage.isNotBlank()) {
                           Spacer(Modifier.height(8.dp))
                           Text(updateMessage, color = if (updateAvailable) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
