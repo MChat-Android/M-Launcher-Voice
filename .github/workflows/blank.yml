@@ -156,6 +156,7 @@ jobs:
               implementation("com.google.android.gms:play-services-ads:24.9.0")
               implementation("com.google.firebase:firebase-auth")
               implementation("com.google.firebase:firebase-firestore")
+              implementation("com.google.firebase:firebase-messaging")
           }
           EOF
 
@@ -260,6 +261,14 @@ jobs:
                       android:exported="false"
                       android:foregroundServiceType="microphone"/>
 
+                  <service
+                      android:name=".MAsistenAdminMessagingService"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+                      </intent-filter>
+                  </service>
+
                   <receiver
                       android:name=".VipNotificationReceiver"
                       android:enabled="true"
@@ -306,6 +315,8 @@ jobs:
           import com.google.firebase.auth.GoogleAuthProvider
           import com.google.firebase.firestore.FieldValue
           import com.google.firebase.firestore.FirebaseFirestore
+          import com.google.firebase.firestore.SetOptions
+          import com.google.firebase.messaging.FirebaseMessaging
           import androidx.compose.foundation.Image
           import androidx.compose.foundation.background
           import androidx.compose.foundation.clickable
@@ -602,6 +613,58 @@ jobs:
               }
           }
 
+          class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMessagingService() {
+              override fun onNewToken(token: String) {
+                  super.onNewToken(token)
+                  val user = FirebaseAuth.getInstance().currentUser ?: return
+                  user.getIdToken(true).addOnSuccessListener { result ->
+                      if (result.claims["admin"] == true) {
+                          saveAdminToken(user.uid, token)
+                      }
+                  }
+              }
+
+              override fun onMessageReceived(message: com.google.firebase.messaging.RemoteMessage) {
+                  super.onMessageReceived(message)
+                  val title = message.notification?.title
+                      ?: message.data["title"] ?: "M Asisten • Admin"
+                  val body = message.notification?.body
+                      ?: message.data["body"] ?: "Ada aktivitas baru di M Asisten."
+                  MAsistenNotifications.post(
+                      this,
+                      (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                      title,
+                      body
+                  )
+              }
+
+              private fun saveAdminToken(uid: String, token: String) {
+                  val data = hashMapOf<String, Any>(
+                      "uid" to uid,
+                      "token" to token,
+                      "platform" to "android",
+                      "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                  )
+                  FirebaseFirestore.getInstance()
+                      .collection("admin_devices")
+                      .document(uid)
+                      .set(data, SetOptions.merge())
+              }
+          }
+
+          private fun saveAdminToken(uid: String, token: String) {
+              val data = hashMapOf<String, Any>(
+                  "uid" to uid,
+                  "token" to token,
+                  "platform" to "android",
+                  "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+              )
+              FirebaseFirestore.getInstance()
+                  .collection("admin_devices")
+                  .document(uid)
+                  .set(data, SetOptions.merge())
+          }
+
           class MainActivity : ComponentActivity() {
 
               private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
@@ -715,9 +778,43 @@ jobs:
                           if (isAdminAccount) {
                               VipEntitlementCache.save(this, user.uid, true, 0L, true)
                               vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                              ensureAdminPushPermission(user)
                           }
                       }
                       .addOnFailureListener { isAdminAccount = false }
+              }
+
+              private fun ensureAdminPushPermission(user: com.google.firebase.auth.FirebaseUser) {
+                  if (Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                          message = "Izinkan notifikasi agar pemberitahuan admin M Asisten dapat diterima."
+                      }
+                      adminNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                  } else {
+                      registerAdminPushToken(user)
+                  }
+              }
+
+              private fun registerAdminPushToken(user: com.google.firebase.auth.FirebaseUser) {
+                  FirebaseMessaging.getInstance().token
+                      .addOnSuccessListener { token ->
+                          user.getIdToken(true).addOnSuccessListener { result ->
+                              if (result.claims["admin"] == true && FirebaseAuth.getInstance().currentUser?.uid == user.uid) {
+                                  val data = hashMapOf<String, Any>(
+                                      "uid" to user.uid,
+                                      "token" to token,
+                                      "platform" to "android",
+                                      "updatedAt" to FieldValue.serverTimestamp()
+                                  )
+                                  FirebaseFirestore.getInstance()
+                                      .collection("admin_devices")
+                                      .document(user.uid)
+                                      .set(data, SetOptions.merge())
+                              }
+                          }
+                      }
               }
 
               private fun loadVipMembership(uid: String) {
@@ -853,6 +950,14 @@ jobs:
                           message = "Izin mikrofon diperlukan untuk menjalankan widget Standar maupun VIP."
                       } else {
                           continueSetup()
+                      }
+                  }
+
+              private val adminNotificationPermissionLauncher =
+                  registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                      val user = FirebaseAuth.getInstance().currentUser
+                      if (granted && user != null && isAdminAccount) {
+                          registerAdminPushToken(user)
                       }
                   }
 
