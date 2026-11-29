@@ -4585,8 +4585,8 @@ jobs:
 
                   val spokenText = normalizeEnglishCommand(command)
                       .lowercase(Locale("id", "ID"))
-                      .replace(Regex("[^\p{L}\p{N}+ ]"), " ")
-                      .replace(Regex("\s+"), " ")
+                      .replace(Regex("[^\\p{L}\\p{N}+ ]"), " ")
+                      .replace(Regex("\\s+"), " ")
                       .trim()
 
                   val text = normalizeEnglishCommand(command).lowercase(Locale("id", "ID"))
