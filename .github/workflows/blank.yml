@@ -178,6 +178,7 @@ jobs:
 
               <uses-permission android:name="android.permission.CAMERA"/>
               <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -1571,6 +1572,87 @@ jobs:
               var latestUpdateVersion by remember { mutableStateOf("") }
               var latestUpdateNotes by remember { mutableStateOf("") }
               var latestUpdateApkUrl by remember { mutableStateOf("") }
+              var updateDownloadId by remember { mutableStateOf<Long?>(null) }
+              var updateDownloadMessage by remember { mutableStateOf("") }
+
+              fun downloadMAsistenUpdate() {
+                  val apkUrl = latestUpdateApkUrl
+                  if (apkUrl.isBlank()) {
+                      updateDownloadMessage = "Tautan APK belum tersedia."
+                      return
+                  }
+                  try {
+                      val request = android.app.DownloadManager.Request(android.net.Uri.parse(apkUrl))
+                          .setTitle("Pembaruan M Asisten")
+                          .setDescription("Mengunduh M Asisten v$latestUpdateVersion")
+                          .setMimeType("application/vnd.android.package-archive")
+                          .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                          .setAllowedOverMetered(true)
+                          .setAllowedOverRoaming(false)
+                          .setDestinationInExternalPublicDir(
+                              android.os.Environment.DIRECTORY_DOWNLOADS,
+                              "M-Asisten-update.apk"
+                          )
+                      val manager = updateContext.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                      updateDownloadId = manager.enqueue(request)
+                      updateDownloadMessage = "Unduhan dimulai. Pantau progres melalui notifikasi Android."
+                  } catch (error: Exception) {
+                      updateDownloadMessage = "Gagal memulai unduhan: ${error.localizedMessage ?: "kesalahan tidak diketahui"}"
+                  }
+              }
+
+              fun installDownloadedMAsistenUpdate() {
+                  val downloadId = updateDownloadId
+                  if (downloadId == null) {
+                      updateDownloadMessage = "Unduh berkas pembaruan terlebih dahulu."
+                      return
+                  }
+                  try {
+                      val manager = updateContext.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                      val query = android.app.DownloadManager.Query().setFilterById(downloadId)
+                      manager.query(query).use { cursor ->
+                          if (!cursor.moveToFirst()) {
+                              updateDownloadMessage = "Data unduhan tidak ditemukan. Silakan unduh ulang."
+                              return
+                          }
+                          val statusColumn = cursor.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+                          val status = if (statusColumn >= 0) cursor.getInt(statusColumn) else -1
+                          if (status != android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                              updateDownloadMessage = if (status == android.app.DownloadManager.STATUS_FAILED) {
+                                  "Unduhan gagal. Silakan unduh ulang."
+                              } else {
+                                  "Unduhan belum selesai. Tunggu hingga notifikasi unduhan selesai."
+                              }
+                              return
+                          }
+                      }
+                      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                          !updateContext.packageManager.canRequestPackageInstalls()
+                      ) {
+                          updateDownloadMessage = "Izinkan pemasangan aplikasi dari sumber ini, lalu kembali dan tekan PASANG PEMBARUAN."
+                          val settingsIntent = Intent(
+                              android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                              android.net.Uri.parse("package:${updateContext.packageName}")
+                          )
+                          updateContext.startActivity(settingsIntent)
+                          return
+                      }
+                      val apkUri = manager.getUriForDownloadedFile(downloadId)
+                      if (apkUri == null) {
+                          updateDownloadMessage = "Berkas APK tidak dapat dibaca. Silakan unduh ulang."
+                          return
+                      }
+                      val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                          setDataAndType(apkUri, "application/vnd.android.package-archive")
+                          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      }
+                      updateContext.startActivity(installIntent)
+                      updateDownloadMessage = "Pemasang Android dibuka. Ikuti petunjuk untuk memperbarui M Asisten."
+                  } catch (error: Exception) {
+                      updateDownloadMessage = "Tidak dapat membuka pemasang: ${error.localizedMessage ?: "kesalahan tidak diketahui"}"
+                  }
+              }
 
               fun compareAppVersions(latest: String, current: String): Int {
                   val left = latest.trim().removePrefix("v").split(Regex("[.+-]"))
@@ -1916,16 +1998,23 @@ jobs:
                               }
                               Spacer(Modifier.height(8.dp))
                               Button(
-                                  onClick = {
-                                      try {
-                                          updateContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUpdateApkUrl)))
-                                      } catch (_: Exception) {
-                                          updateMessage = "Tautan unduhan tidak dapat dibuka pada perangkat ini."
-                                      }
-                                  },
+                                  onClick = { downloadMAsistenUpdate() },
                                   modifier = Modifier.fillMaxWidth(),
                                   colors = ButtonDefaults.buttonColors(containerColor = if (isVipPlus) premiumGold else Blue, contentColor = if (isVipPlus) Color(0xFF241A08) else Color.White)
                               ) { Text("UNDUH PEMBARUAN v$latestUpdateVersion") }
+                              if (updateDownloadId != null) {
+                                  Spacer(Modifier.height(7.dp))
+                                  OutlinedButton(
+                                      onClick = { installDownloadedMAsistenUpdate() },
+                                      modifier = Modifier.fillMaxWidth(),
+                                      border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan),
+                                      colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
+                                  ) { Text("PASANG PEMBARUAN") }
+                              }
+                              if (updateDownloadMessage.isNotBlank()) {
+                                  Spacer(Modifier.height(6.dp))
+                                  Text(updateDownloadMessage, color = if (isVipPlus) premiumMuted else Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                              }
                           }
                       }
                       Spacer(Modifier.height(14.dp))
