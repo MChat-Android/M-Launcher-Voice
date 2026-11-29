@@ -4583,6 +4583,12 @@ jobs:
                       return
                   }
 
+                  val spokenText = normalizeEnglishCommand(command)
+                      .lowercase(Locale("id", "ID"))
+                      .replace(Regex("[^\p{L}\p{N}+ ]"), " ")
+                      .replace(Regex("\s+"), " ")
+                      .trim()
+
                   val text = normalizeEnglishCommand(command).lowercase(Locale("id", "ID"))
                       .replace(Regex("[^\\p{L}\\p{N}+ ]"), " ")
                       .replace(Regex("\\s+"), " ")
@@ -6055,14 +6061,14 @@ jobs:
                   }
 
                   val openWhatsAppContact =
-                  text.startsWith("buka whatsapp ") ||
-                  text.startsWith("buka wa ")
+                  spokenText.startsWith("buka whatsapp ") ||
+                  spokenText.startsWith("buka wa ")
               if (openWhatsAppContact) {
                   val contactQuery = when {
-                      text.startsWith("buka whatsapp ") ->
-                          text.removePrefix("buka whatsapp ").trim()
-                      text.startsWith("buka wa ") ->
-                          text.removePrefix("buka wa ").trim()
+                      spokenText.startsWith("buka whatsapp ") ->
+                          spokenText.removePrefix("buka whatsapp ").trim()
+                      spokenText.startsWith("buka wa ") ->
+                          spokenText.removePrefix("buka wa ").trim()
                       else -> ""
                   }
                   requestWhatsAppContact(contactQuery)
