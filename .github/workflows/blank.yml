@@ -3,6 +3,12 @@ name: Build M Launcher Voice
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Terbitkan APK resmi M Asisten di GitHub Releases"
+        required: true
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -44,6 +50,8 @@ jobs:
 
   build:
     needs: security-checks
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -115,8 +123,8 @@ jobs:
                   applicationId = "com.m.launchervoice"
                   minSdk = 23
                   targetSdk = 35
-                  versionCode = 35
-                  versionName = "2.42"
+                  versionCode = 36
+                  versionName = "2.43"
               }
 
               signingConfigs {
@@ -7511,3 +7519,26 @@ jobs:
           name: M-Asisten-APK
           path: masisten.apk
           if-no-files-found: error
+       - name: Read M Asisten Version
+         id: app_version
+         if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+         run: |
+           VERSION=$(grep -E 'versionName = ' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+           test -n "$VERSION"
+           echo "version_name=$VERSION" >> "$GITHUB_OUTPUT"
+
+       - name: Publish Official M Asisten Update
+         if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+         uses: softprops/action-gh-release@v2
+         with:
+           tag_name: v${{ steps.app_version.outputs.version_name }}
+           name: M Asisten v${{ steps.app_version.outputs.version_name }}
+           body: |
+             Pembaruan resmi M Asisten.
+
+             APK: masisten.apk
+             Paket Android: com.m.launchervoice
+           files: masisten.apk
+           generate_release_notes: true
+         env:
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
