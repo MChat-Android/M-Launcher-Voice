@@ -20,8 +20,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate VIP admin tool
-        run: node --check admin-tools/vip-admin.js
+      - name: Validate trusted admin tools
+        run: |
+          node --check admin-tools/vip-admin.js
+          node --check admin-tools/notify-admin.js
 
       - name: Audit admin dependencies
         run: |
@@ -238,6 +240,10 @@ jobs:
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher"
                   android:allowBackup="false">
+
+                  <meta-data
+                      android:name="com.google.firebase.messaging.default_notification_channel_id"
+                      android:value="m_asisten_updates"/>
 
                   <meta-data
                       android:name="com.google.android.gms.ads.APPLICATION_ID"
@@ -1001,6 +1007,7 @@ jobs:
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+                  MAsistenNotifications.createChannels(this)
                   MobileAds.initialize(this) {
                       runOnUiThread { loadStandardInterstitial() }
                   }
