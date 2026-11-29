@@ -353,6 +353,9 @@ jobs:
           import androidx.compose.ui.unit.sp
           import androidx.compose.ui.window.DialogProperties
           import java.util.Locale
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+          import kotlinx.coroutines.withContext
 
           private val Navy = Color(0xFF07111F)
           private val Panel = Color(0xFF111F32)
@@ -1560,6 +1563,84 @@ jobs:
               val isVipPlus = vipMembershipStatus.startsWith("VIP AKTIF") ||
                   vipMembershipStatus.startsWith("TRIAL AKTIF")
               val notificationContext = LocalContext.current
+              val updateContext = LocalContext.current
+              val updateScope = rememberCoroutineScope()
+              var updateChecking by remember { mutableStateOf(false) }
+              var updateMessage by remember { mutableStateOf("") }
+              var updateAvailable by remember { mutableStateOf(false) }
+              var latestUpdateVersion by remember { mutableStateOf("") }
+              var latestUpdateNotes by remember { mutableStateOf("") }
+              var latestUpdateApkUrl by remember { mutableStateOf("") }
+
+              fun compareAppVersions(latest: String, current: String): Int {
+                  val left = latest.trim().removePrefix("v").split(Regex("[.+-]"))
+                  val right = current.trim().removePrefix("v").split(Regex("[.+-]"))
+                  for (index in 0 until maxOf(left.size, right.size)) {
+                      val a = left.getOrNull(index)?.toIntOrNull() ?: 0
+                      val b = right.getOrNull(index)?.toIntOrNull() ?: 0
+                      if (a != b) return a.compareTo(b)
+                  }
+                  return 0
+              }
+
+              fun checkMAsistenUpdate() {
+                  if (updateChecking) return
+                  updateChecking = true
+                  updateMessage = "Memeriksa pembaruan resmi..."
+                  updateAvailable = false
+                  updateScope.launch {
+                      try {
+                          val result = withContext(Dispatchers.IO) {
+                              val connection = java.net.URL("https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases/latest")
+                                  .openConnection() as java.net.HttpURLConnection
+                              try {
+                                  connection.requestMethod = "GET"
+                                  connection.connectTimeout = 12000
+                                  connection.readTimeout = 12000
+                                  connection.setRequestProperty("Accept", "application/vnd.github+json")
+                                  connection.setRequestProperty("User-Agent", "M-Asisten-Android")
+                                  val status = connection.responseCode
+                                  if (status == 404) throw IllegalStateException("Belum ada pembaruan resmi yang diterbitkan.")
+                                  if (status !in 200..299) throw IllegalStateException("Server pembaruan merespons kode $status.")
+                                  val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                                  val tag = json.optString("tag_name", "").removePrefix("v")
+                                  val notes = json.optString("body", "").take(2500)
+                                  val assets = json.optJSONArray("assets")
+                                  var apk = ""
+                                  if (assets != null) {
+                                      for (index in 0 until assets.length()) {
+                                          val asset = assets.optJSONObject(index) ?: continue
+                                          if (asset.optString("name") == "masisten.apk") {
+                                              apk = asset.optString("browser_download_url", "")
+                                              break
+                                          }
+                                      }
+                                  }
+                                  Triple(tag, notes, apk)
+                              } finally {
+                                  connection.disconnect()
+                              }
+                          }
+                          val currentVersion = try {
+                              updateContext.packageManager.getPackageInfo(updateContext.packageName, 0).versionName ?: "0"
+                          } catch (_: Exception) { "0" }
+                          latestUpdateVersion = result.first
+                          latestUpdateNotes = result.second
+                          latestUpdateApkUrl = result.third
+                          updateAvailable = result.first.isNotBlank() && compareAppVersions(result.first, currentVersion) > 0
+                          updateMessage = when {
+                              result.first.isBlank() -> "Versi terbaru tidak terbaca."
+                              latestUpdateApkUrl.isBlank() -> "Rilis v${result.first} ditemukan, tetapi berkas masisten.apk belum tersedia."
+                              updateAvailable -> "Pembaruan tersedia: v${result.first}. Versi terpasang: v${currentVersion}."
+                              else -> "M Asisten sudah menggunakan versi terbaru (v${currentVersion})."
+                          }
+                      } catch (error: Exception) {
+                          updateMessage = error.message ?: "Pemeriksaan pembaruan gagal. Periksa koneksi internet."
+                      } finally {
+                          updateChecking = false
+                      }
+                  }
+              }
 
               // Pantau perubahan status VIP dan pembayaran akun ini selama beranda terbuka.
               DisposableEffect(googleAccountEmail) {
@@ -1811,6 +1892,43 @@ jobs:
                           }
                       }
                       Spacer(Modifier.height(8.dp))
+
+                      OutlinedButton(
+                          onClick = { checkMAsistenUpdate() },
+                          enabled = !updateChecking,
+                          modifier = Modifier.fillMaxWidth().height(46.dp),
+                          border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan),
+                          colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
+                      ) {
+                          if (updateChecking) {
+                              CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+                              Spacer(Modifier.width(9.dp))
+                          }
+                          Text(if (updateChecking) "MEMERIKSA PEMBARUAN..." else "PERIKSA PEMBARUAN")
+                      }
+                      if (updateMessage.isNotBlank()) {
+                          Spacer(Modifier.height(8.dp))
+                          Text(updateMessage, color = if (updateAvailable) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                          if (updateAvailable && latestUpdateApkUrl.isNotBlank()) {
+                              if (latestUpdateNotes.isNotBlank()) {
+                                  Spacer(Modifier.height(6.dp))
+                                  Text(latestUpdateNotes, color = if (isVipPlus) premiumMuted else Muted, fontSize = 11.sp, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
+                              }
+                              Spacer(Modifier.height(8.dp))
+                              Button(
+                                  onClick = {
+                                      try {
+                                          updateContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUpdateApkUrl)))
+                                      } catch (_: Exception) {
+                                          updateMessage = "Tautan unduhan tidak dapat dibuka pada perangkat ini."
+                                      }
+                                  },
+                                  modifier = Modifier.fillMaxWidth(),
+                                  colors = ButtonDefaults.buttonColors(containerColor = if (isVipPlus) premiumGold else Blue, contentColor = if (isVipPlus) Color(0xFF241A08) else Color.White)
+                              ) { Text("UNDUH PEMBARUAN v$latestUpdateVersion") }
+                          }
+                      }
+                      Spacer(Modifier.height(14.dp))
 
                       Box(
                           modifier = Modifier.size(heroImageSize),
