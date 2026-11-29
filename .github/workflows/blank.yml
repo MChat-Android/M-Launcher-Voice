@@ -6054,26 +6054,45 @@ jobs:
                       return
                   }
 
-                  val wantsWhatsAppContact =
-                      (text.contains("cari kontak") &&
-                          (text.contains("whatsapp") || text.contains(" wa"))) ||
-                      (text.contains("cari ") &&
-                          (text.contains("whatsapp") || text.contains(" wa"))) ||
+                  val mentionsWhatsApp =
+                      text.contains("whatsapp") || Regex("\\bwa\\b").containsMatchIn(text)
+                  val startsWhatsAppContactAction =
+                      text.startsWith("cari kontak") ||
+                      text.startsWith("cari ") ||
                       text.startsWith("chat ") ||
                       text.startsWith("percakapan ") ||
                       text.startsWith("whatsapp ") ||
                       text.startsWith("kontak whatsapp") ||
-                      text.startsWith("nomor whatsapp ")
+                      text.startsWith("nomor whatsapp ") ||
+                      text.startsWith("buka pesan ") ||
+                      text.startsWith("buka chat ") ||
+                      text.startsWith("buka percakapan ") ||
+                      text.startsWith("pesan whatsapp ") ||
+                      text.startsWith("telepon whatsapp ") ||
+                      text.startsWith("telpon whatsapp ") ||
+                      text.startsWith("telp whatsapp ") ||
+                      text.startsWith("panggil whatsapp ")
+                  val wantsWhatsAppContact =
+                      startsWhatsAppContactAction ||
+                      (mentionsWhatsApp && (
+                          text.startsWith("buka pesan ") ||
+                          text.startsWith("buka chat ") ||
+                          text.startsWith("buka percakapan ") ||
+                          text.startsWith("telepon ") ||
+                          text.startsWith("telpon ") ||
+                          text.startsWith("telp ") ||
+                          text.startsWith("panggil ") ||
+                          text.startsWith("hubungi ")
+                      ))
                   if (wantsWhatsAppContact) {
                       val contactQuery = text
-                          .replace(Regex("^(?:cari\\s+)?"), "")
-                          .replace(Regex("^(?:kontak\\s+)?"), "")
+                          .replace(
+                              Regex("^(?:tolong\\s+)?(?:cari\\s+(?:kontak\\s+)?|buka\\s+(?:pesan|chat|percakapan)(?:\\s+dengan)?\\s*|(?:chat|percakapan|pesan)(?:\\s+dengan)?\\s*|(?:telepon|telpon|telp|panggil)(?:\\s+(?:kontak|whatsapp|wa))?\\s*|hubungi\\s+)"),
+                              ""
+                          )
                           .replace(Regex("^(?:whatsapp|wa)\\s+"), "")
-                          .replace(Regex("^(?:chat|percakapan)(?:\\s+dengan)?\\s*"), "")
-                          .replace(Regex("^nomor\\s+whatsapp\\s+"), "")
-                          .replace(Regex("\\s+(?:di\\s+)?(?:whatsapp|wa)$"), "")
+                          .replace(Regex("\\s+(?:(?:di|lewat|melalui|via)\\s+)?(?:whatsapp|wa)$"), "")
                           .replace(Regex("\\b(?:whatsapp|wa)\\b"), "")
-                          .replace(Regex("^kontak\\s+"), "")
                           .replace(Regex("\\s+"), " ")
                           .trim()
                       requestWhatsAppContact(contactQuery)
