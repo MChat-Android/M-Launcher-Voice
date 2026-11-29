@@ -173,6 +173,7 @@ jobs:
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.READ_CONTACTS"/>
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
@@ -186,6 +187,7 @@ jobs:
                   android:required="false"/>
 
               <queries>
+                  <package android:name="com.whatsapp"/>
                   <!-- Aplikasi yang ditampilkan di daftar launcher -->
                   <intent>
                       <action android:name="android.intent.action.MAIN"/>
@@ -244,6 +246,11 @@ jobs:
                   <meta-data
                       android:name="com.google.android.gms.ads.APPLICATION_ID"
                       android:value="ca-app-pub-7565089304214703~5812877997"/>
+
+                  <activity
+                      android:name=".WhatsAppContactPermissionActivity"
+                      android:exported="false"
+                      android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
 
                   <activity
                       android:name=".MainActivity"
@@ -635,6 +642,58 @@ jobs:
                   if (intent.action == android.content.Intent.ACTION_BOOT_COMPLETED) {
                       VipNotificationScheduler.restoreAfterBoot(context)
                   }
+              }
+          }
+
+          class WhatsAppContactPermissionActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val contactQuery = intent.getStringExtra(EXTRA_CONTACT_QUERY).orEmpty()
+                  if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) ==
+                      PackageManager.PERMISSION_GRANTED
+                  ) {
+                      sendPermissionResult(contactQuery, true)
+                      finish()
+                      return
+                  }
+                  requestPermissions(
+                      arrayOf(android.Manifest.permission.READ_CONTACTS),
+                      REQUEST_CONTACT_PERMISSION
+                  )
+              }
+
+              override fun onRequestPermissionsResult(
+                  requestCode: Int,
+                  permissions: Array<out String>,
+                  grantResults: IntArray
+              ) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+                  if (requestCode == REQUEST_CONTACT_PERMISSION) {
+                      val granted = grantResults.isNotEmpty() &&
+                          grantResults[0] == PackageManager.PERMISSION_GRANTED
+                      sendPermissionResult(
+                          intent.getStringExtra(EXTRA_CONTACT_QUERY).orEmpty(),
+                          granted
+                      )
+                      finish()
+                  }
+              }
+
+              private fun sendPermissionResult(query: String, granted: Boolean) {
+                  sendBroadcast(
+                      Intent(ACTION_PERMISSION_RESULT)
+                          .setPackage(packageName)
+                          .putExtra(EXTRA_CONTACT_QUERY, query)
+                          .putExtra(EXTRA_PERMISSION_GRANTED, granted)
+                  )
+              }
+
+              companion object {
+                  const val ACTION_PERMISSION_RESULT =
+                      "com.m.launchervoice.WHATSAPP_CONTACT_PERMISSION_RESULT"
+                  const val EXTRA_CONTACT_QUERY = "whatsapp_contact_query"
+                  const val EXTRA_PERMISSION_GRANTED = "whatsapp_contact_permission_granted"
+                  const val REQUEST_CONTACT_PERMISSION = 7301
               }
           }
 
@@ -2925,12 +2984,44 @@ jobs:
               private var audioDeviceCallback: AudioDeviceCallback? = null
               private var audioRouteRestartRunnable: Runnable? = null
 
+              private val whatsappPermissionReceiver = object : android.content.BroadcastReceiver() {
+                  override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                      val query = intent?.getStringExtra(
+                          WhatsAppContactPermissionActivity.EXTRA_CONTACT_QUERY
+                      ).orEmpty()
+                      val granted = intent?.getBooleanExtra(
+                          WhatsAppContactPermissionActivity.EXTRA_PERMISSION_GRANTED,
+                          false
+                      ) == true
+                      if (granted) {
+                          searchWhatsAppContact(query)
+                      } else {
+                          showMessage("Izin kontak belum diberikan. Fitur pencarian WhatsApp memerlukan izin kontak.")
+                      }
+                  }
+              }
+              private var whatsappPermissionReceiverRegistered = false
+
               private lateinit var layoutParams: WindowManager.LayoutParams
 
               override fun onBind(intent: Intent?): IBinder? = null
 
               override fun onCreate() {
                   super.onCreate()
+                  val permissionFilter = android.content.IntentFilter(
+                      WhatsAppContactPermissionActivity.ACTION_PERMISSION_RESULT
+                  )
+                  if (Build.VERSION.SDK_INT >= 33) {
+                      registerReceiver(
+                          whatsappPermissionReceiver,
+                          permissionFilter,
+                          android.content.Context.RECEIVER_NOT_EXPORTED
+                      )
+                  } else {
+                      @Suppress("DEPRECATION")
+                      registerReceiver(whatsappPermissionReceiver, permissionFilter)
+                  }
+                  whatsappPermissionReceiverRegistered = true
                   registerAudioDeviceMonitoring()
               }
 
@@ -4346,6 +4437,123 @@ jobs:
                       if (pattern.matches(value)) return replacement
                   }
                   return command
+              }
+
+              private fun requestWhatsAppContact(contactName: String) {
+                  if (!vipMode) {
+                      showMessage("Pencarian kontak dan percakapan WhatsApp khusus paket VIP.")
+                      return
+                  }
+                  val query = contactName.trim()
+                  if (query.isBlank()) {
+                      showMessage("Sebutkan nama kontak. Contoh: cari kontak WhatsApp Budi.")
+                      return
+                  }
+                  if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) !=
+                      PackageManager.PERMISSION_GRANTED
+                  ) {
+                      showMessage("Meminta izin untuk mencari kontak...")
+                      val permissionIntent = Intent(
+                          this,
+                          WhatsAppContactPermissionActivity::class.java
+                      ).apply {
+                          putExtra(
+                              WhatsAppContactPermissionActivity.EXTRA_CONTACT_QUERY,
+                              query
+                          )
+                          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      }
+                      try {
+                          startActivity(permissionIntent)
+                      } catch (_: Exception) {
+                          showMessage("Permintaan izin kontak tidak dapat dibuka.")
+                      }
+                      return
+                  }
+                  searchWhatsAppContact(query)
+              }
+
+              private fun searchWhatsAppContact(contactName: String) {
+                  val normalizedQuery = contactName.lowercase(Locale("id", "ID"))
+                      .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+                      .replace(Regex("\\s+"), " ")
+                      .trim()
+                  if (normalizedQuery.isBlank()) {
+                      showMessage("Nama kontak belum disebutkan.")
+                      return
+                  }
+
+                  val matches = mutableListOf<Pair<String, String>>()
+                  try {
+                      val projection = arrayOf(
+                          android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                          android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                      )
+                      contentResolver.query(
+                          android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                          projection,
+                          null,
+                          null,
+                          android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME +
+                              " COLLATE NOCASE ASC"
+                      )?.use { cursor ->
+                          val nameColumn = cursor.getColumnIndexOrThrow(
+                              android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+                          )
+                          val numberColumn = cursor.getColumnIndexOrThrow(
+                              android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                          )
+                          while (cursor.moveToNext()) {
+                              val name = cursor.getString(nameColumn).orEmpty()
+                              val number = cursor.getString(numberColumn).orEmpty()
+                              val normalizedName = name.lowercase(Locale("id", "ID"))
+                                  .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+                                  .replace(Regex("\\s+"), " ")
+                                  .trim()
+                              if (number.isNotBlank() && normalizedName.contains(normalizedQuery)) {
+                                  matches.add(name to number)
+                              }
+                          }
+                      }
+                  } catch (_: SecurityException) {
+                      showMessage("Izin membaca kontak belum tersedia. Silakan izinkan akses kontak.")
+                      return
+                  } catch (_: Exception) {
+                      showMessage("Kontak tidak dapat dibaca pada perangkat ini.")
+                      return
+                  }
+
+                  val uniqueMatches = matches.distinctBy { it.second.filter { ch -> ch.isDigit() } }
+                  if (uniqueMatches.isEmpty()) {
+                      showMessage("Kontak $contactName tidak ditemukan di kontak HP.")
+                      return
+                  }
+                  if (uniqueMatches.size > 1) {
+                      val names = uniqueMatches.take(4).joinToString(", ") { it.first }
+                      showMessage(
+                          "Ditemukan beberapa kontak yang cocok: $names. Sebutkan nama yang lebih lengkap."
+                      )
+                      return
+                  }
+
+                  val (matchedName, rawNumber) = uniqueMatches.first()
+                  var digits = rawNumber.filter { it.isDigit() }
+                  digits = when {
+                      digits.startsWith("0") -> "62" + digits.drop(1)
+                      digits.startsWith("8") -> "62$digits"
+                      else -> digits
+                  }
+                  if (digits.length < 8) {
+                      showMessage("Nomor WhatsApp untuk $matchedName tidak valid.")
+                      return
+                  }
+
+                  val whatsappIntent = Intent(
+                      Intent.ACTION_VIEW,
+                      Uri.parse("https://wa.me/$digits")
+                  ).setPackage("com.whatsapp")
+                  showMessage("Membuka percakapan WhatsApp dengan $matchedName.")
+                  launchIntent(whatsappIntent)
               }
 
               private fun executeCommand(command: String) {
@@ -5846,6 +6054,27 @@ jobs:
                       return
                   }
 
+                  val wantsWhatsAppContact = text.contains("cari kontak") ||
+                      (text.contains("cari ") && (text.contains("whatsapp") || text.contains(" wa"))) ||
+                      text.startsWith("chat ") ||
+                      text.startsWith("percakapan ") ||
+                      text.startsWith("whatsapp ") ||
+                      text.startsWith("kontak whatsapp")
+                  if (wantsWhatsAppContact) {
+                      var contactQuery = text
+                          .replace(
+                              Regex("^(?:cari\\s+)?(?:kontak\\s+)?(?:whatsapp|wa)(?:\\s+(?:dengan|bernama))?\\s*"),
+                              ""
+                          )
+                          .replace(Regex("^(?:cari\\s+)?"), "")
+                          .replace(Regex("\\s+(?:di\\s+)?(?:whatsapp|wa)$"), "")
+                          .replace(Regex("^(?:kontak\\s+)?(?:whatsapp|wa)\\s*"), "")
+                          .replace(Regex("^(?:chat|percakapan)(?:\\s+dengan)?\\s*"), "")
+                          .trim()
+                      requestWhatsAppContact(contactQuery)
+                      return
+                  }
+
                   if (text.contains("kontak") || text.contains("contacts") || text == "contact") {
                       val contactsIntent = Intent(Intent.ACTION_MAIN).apply {
                           addCategory(Intent.CATEGORY_APP_CONTACTS)
@@ -7157,6 +7386,10 @@ jobs:
               }
 
               override fun onDestroy() {
+                  if (whatsappPermissionReceiverRegistered) {
+                      try { unregisterReceiver(whatsappPermissionReceiver) } catch (_: Exception) {}
+                      whatsappPermissionReceiverRegistered = false
+                  }
                   stopCurrentMode()
                   serviceInitialized = false
                   super.onDestroy()
