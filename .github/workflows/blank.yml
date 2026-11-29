@@ -3,6 +3,9 @@ name: Build M Launcher Voice
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -1132,21 +1135,31 @@ jobs:
               }
 
               private fun signOutAccount() {
-                  // Akhiri sesi widget sebelum mengunci kembali akses ke halaman beranda.
-                  stopService(Intent(this, FloatingVoiceService::class.java))
-                  isAuthenticated = false
-                  isGoogleSignInLoading = false
-                  // Keluar dari Firebase dan sesi Google agar pengguna bisa memilih akun kedua.
-                  FirebaseAuth.getInstance().signOut()
-                  val webClientId = resources.getIdentifier("default_web_client_id", "string", packageName)
-                  val optionsBuilder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail()
-                  if (webClientId != 0) optionsBuilder.requestIdToken(getString(webClientId))
-                  GoogleSignIn.getClient(this, optionsBuilder.build()).signOut()
-                  googleAccountName = ""
-                  googleAccountEmail = ""
-                  vipMembershipStatus = "BELUM AKTIF"
-                  isAdminAccount = false
-                  message = "Akun berhasil keluar. Silakan masuk dengan akun lain."
+                  // Hapus token admin dari Firestore sebelum mengakhiri sesi agar perangkat
+                  // yang sudah keluar tidak lagi menerima pemberitahuan khusus administrator.
+                  val currentUser = FirebaseAuth.getInstance().currentUser
+                  val finishLogout = {
+                      stopService(Intent(this, FloatingVoiceService::class.java))
+                      isAuthenticated = false
+                      isGoogleSignInLoading = false
+                      FirebaseAuth.getInstance().signOut()
+                      val webClientId = resources.getIdentifier("default_web_client_id", "string", packageName)
+                      val optionsBuilder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail()
+                      if (webClientId != 0) optionsBuilder.requestIdToken(getString(webClientId))
+                      GoogleSignIn.getClient(this, optionsBuilder.build()).signOut()
+                      googleAccountName = ""
+                      googleAccountEmail = ""
+                      vipMembershipStatus = "BELUM AKTIF"
+                      isAdminAccount = false
+                      message = "Akun berhasil keluar. Silakan masuk dengan akun lain."
+                  }
+                  if (currentUser != null && isAdminAccount) {
+                      FirebaseFirestore.getInstance().collection("admin_devices")
+                          .document(currentUser.uid).delete()
+                          .addOnCompleteListener { finishLogout() }
+                  } else {
+                      finishLogout()
+                  }
               }
 
               private fun beginSetup() {
