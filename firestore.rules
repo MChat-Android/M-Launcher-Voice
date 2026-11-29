@@ -123,6 +123,27 @@ service cloud.firestore {
 
     // Trial hanya dapat dibuat sekali per akun dan sekali per Android ID.
     // Waktu mulai wajib berasal dari server; dokumen tidak dapat diubah atau dihapus.
+    // Token perangkat admin hanya dapat didaftarkan oleh akun dengan custom claim admin.
+    // Riwayat notifikasi hanya dapat dibaca admin; klien tidak boleh membuat/mengubahnya.
+    match /admin_devices/{adminUid} {
+      allow read: if isAdmin() && signedInAs(adminUid);
+      allow create, update: if isAdmin()
+        && signedInAs(adminUid)
+        && request.resource.data.keys().hasOnly(['uid', 'token', 'platform', 'updatedAt'])
+        && request.resource.data.uid == adminUid
+        && request.resource.data.token is string
+        && request.resource.data.token.size() >= 20
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform == 'android'
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && signedInAs(adminUid);
+    }
+
+    match /admin_notifications/{notificationId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /trial_entitlements/{userId} {
       allow read: if signedInAs(userId);
 
