@@ -57,6 +57,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Calculate automatic M Asisten version
+        id: automatic_version
+        run: |
+          VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="2.${GITHUB_RUN_NUMBER}"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "M Asisten version: $VERSION_NAME ($VERSION_CODE)"
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -7612,6 +7622,16 @@ jobs:
           }
           EOF
           
+      - name: Apply automatic M Asisten version
+        env:
+          APP_VERSION_CODE: ${{ steps.automatic_version.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.automatic_version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${APP_VERSION_CODE}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"${APP_VERSION_NAME}\"/" app/build.gradle.kts
+          grep -E 'versionCode = |versionName = ' app/build.gradle.kts
+
       - name: Configure Firebase Android
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
@@ -7729,14 +7749,14 @@ jobs:
           if-no-files-found: error
       - name: Read M Asisten Version
         id: app_version
-        if: (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]'))
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || (github.event_name == 'push' && github.ref == 'refs/heads/admob/restore')
         run: |
           VERSION=$(grep -E 'versionName = ' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           test -n "$VERSION"
           echo "version_name=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Publish Official M Asisten Update
-        if: (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]'))
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) || (github.event_name == 'push' && github.ref == 'refs/heads/admob/restore')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.app_version.outputs.version_name }}
