@@ -6054,22 +6054,27 @@ jobs:
                       return
                   }
 
-                  val wantsWhatsAppContact = text.contains("cari kontak") ||
-                      (text.contains("cari ") && (text.contains("whatsapp") || text.contains(" wa"))) ||
+                  val wantsWhatsAppContact =
+                      (text.contains("cari kontak") &&
+                          (text.contains("whatsapp") || text.contains(" wa"))) ||
+                      (text.contains("cari ") &&
+                          (text.contains("whatsapp") || text.contains(" wa"))) ||
                       text.startsWith("chat ") ||
                       text.startsWith("percakapan ") ||
                       text.startsWith("whatsapp ") ||
-                      text.startsWith("kontak whatsapp")
+                      text.startsWith("kontak whatsapp") ||
+                      text.startsWith("nomor whatsapp ")
                   if (wantsWhatsAppContact) {
-                      var contactQuery = text
-                          .replace(
-                              Regex("^(?:cari\\s+)?(?:kontak\\s+)?(?:whatsapp|wa)(?:\\s+(?:dengan|bernama))?\\s*"),
-                              ""
-                          )
+                      val contactQuery = text
                           .replace(Regex("^(?:cari\\s+)?"), "")
-                          .replace(Regex("\\s+(?:di\\s+)?(?:whatsapp|wa)$"), "")
-                          .replace(Regex("^(?:kontak\\s+)?(?:whatsapp|wa)\\s*"), "")
+                          .replace(Regex("^(?:kontak\\s+)?"), "")
+                          .replace(Regex("^(?:whatsapp|wa)\\s+"), "")
                           .replace(Regex("^(?:chat|percakapan)(?:\\s+dengan)?\\s*"), "")
+                          .replace(Regex("^nomor\\s+whatsapp\\s+"), "")
+                          .replace(Regex("\\s+(?:di\\s+)?(?:whatsapp|wa)$"), "")
+                          .replace(Regex("\\b(?:whatsapp|wa)\\b"), "")
+                          .replace(Regex("^kontak\\s+"), "")
+                          .replace(Regex("\\s+"), " ")
                           .trim()
                       requestWhatsAppContact(contactQuery)
                       return
