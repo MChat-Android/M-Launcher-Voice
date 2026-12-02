@@ -40,9 +40,16 @@ Membangun ulang M Asisten dari fondasi yang sederhana dan terawat, dengan **satu
 6. Uji pembaruan APK bertanda tangan sama, kedaluwarsa VIP, dan keamanan akses.
 7. Simpan checkpoint setiap perubahan selesai; catat commit, file, serta hasil build.
 
-## Status awal
+## Checkpoint 1 — fondasi aplikasi dibuat
 - Branch kerja: `rebuild/basic-foundation`
 - Basis branch: `main` pada commit `e971b16980ada19dbc3d42f15c68b3f0bb6e23c3`
-- Perubahan kode aplikasi: belum dimulai.
-- Signing secrets/keystore: tidak disentuh.
-- Build: belum dijalankan.
+- Rancangan tersimpan pada commit `f7bf93a8c3aafeb4319aaa8edf7cfe85c203995a`.
+- Fondasi proyek Android, layar dua mode, perintah suara dasar bahasa Indonesia, TTS, dan workflow build terpisah ditambahkan.
+- File utama: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/m/launchervoice/MainActivity.kt`, `.github/workflows/rebuild-basic.yml`.
+- APK tetap memakai `applicationId` `com.m.launchervoice`, `versionCode` 36, dan empat signing secrets yang sama seperti workflow lama.
+- Workflow lama `.github/workflows/blank.yml` tidak diubah.
+- Signing secrets/keystore dan Firebase secrets tidak disentuh atau dihapus.
+- Commit kode fondasi: `6edc8c081bf02e1eb47ec9be8bfa6dcf5845473b`.
+- Commit perbaikan import: `87691cc9e80a4e53004fc85dab795310f7017bb9`.
+- Status build: belum ada run GitHub Actions yang tercatat untuk branch ini; perlu dijalankan manual dari tab Actions dengan workflow `Build M Asisten - Fondasi Baru`.
+- Belum ada rilis publik. Mode VIP masih terkunci sebagai placeholder sampai sistem verifikasi pembayaran tepercaya dibangun.
