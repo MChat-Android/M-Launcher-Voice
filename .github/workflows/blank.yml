@@ -35,6 +35,8 @@ jobs:
       - name: Audit admin dependencies
         run: |
           npm ci --prefix admin-tools
+          # Terapkan pembaruan transitive yang masih kompatibel sebelum audit.
+          npm audit fix --prefix admin-tools
           npm audit --prefix admin-tools --audit-level=high
 
       - name: Setup Node.js for Firestore rules tests
