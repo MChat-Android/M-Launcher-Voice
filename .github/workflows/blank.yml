@@ -1517,6 +1517,7 @@ jobs:
           ) {
               val isEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
               var showVipPlus by remember { mutableStateOf(false) }
+              var showVipPaymentDetails by remember { mutableStateOf(false) }
               var selectedVipPlan by remember { mutableStateOf("VIP+ Bulanan (30 hari)") }
               var payerName by remember { mutableStateOf("") }
               var transferReference by remember { mutableStateOf("") }
@@ -2603,8 +2604,22 @@ jobs:
                                   }
                                   Spacer(Modifier.height(8.dp))
                                   Text(if (isEnglish) "Current selection: ${selectedVipPlan.replace("VIP+", "VIP")}" else "Pilihan saat ini: ${selectedVipPlan.replace("VIP+", "VIP")}", color = Color.White, fontSize = 11.sp)
-                                  Spacer(Modifier.height(10.dp))
                                   Spacer(Modifier.height(12.dp))
+                                  if (!showVipPaymentDetails) {
+                                      Button(
+                                          onClick = { showVipPaymentDetails = true },
+                                          modifier = Modifier.fillMaxWidth(),
+                                          colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy),
+                                          shape = RoundedCornerShape(12.dp)
+                                      ) {
+                                          Text(
+                                              if (isEnglish) "BUY VIP NOW" else "BELI VIP SEKARANG",
+                                              fontSize = 12.sp,
+                                              fontWeight = FontWeight.ExtraBold
+                                          )
+                                      }
+                                  }
+                                  if (showVipPaymentDetails) {
                                   Text(mAsistenUiText("PEMBAYARAN TRANSFER BANK", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                   Spacer(Modifier.height(7.dp))
                                   Card(
@@ -2769,6 +2784,7 @@ jobs:
                                   if (paymentSubmitMessage.isNotBlank()) {
                                       Spacer(Modifier.height(7.dp))
                                       Text(paymentSubmitMessage, color = if (paymentSubmitMessage.contains("berhasil")) Cyan else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                                  }
                                   }
                                   Spacer(Modifier.height(8.dp))
                                   OutlinedButton(
