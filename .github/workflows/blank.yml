@@ -28,6 +28,8 @@ jobs:
       - name: Audit admin dependencies
         run: |
           npm ci --prefix admin-tools
+          # Apply only non-breaking security fixes; never force a Firebase Admin major upgrade.
+          npm audit fix --prefix admin-tools --no-fund
           npm audit --prefix admin-tools --audit-level=high
 
       - name: Setup Node.js for Firestore rules tests
