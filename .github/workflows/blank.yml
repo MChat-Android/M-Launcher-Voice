@@ -382,10 +382,6 @@ jobs:
           // ca-app-pub-7565089304214703/2556159267 hanya setelah pengujian selesai dan aplikasi siap dipublikasikan.
           private const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 
-          object MAsistenTrial {
-              const val DURATION_MS = 72L * 60L * 60L * 1000L
-          }
-
           object MAsistenVoiceSettings {
               const val DEFAULT_WAKE_PHRASE = "Hallo M"
 
@@ -877,132 +873,12 @@ jobs:
                           val active = status == "ACTIVE" &&
                               (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                           VipEntitlementCache.save(this, uid, active, expiresAt, false)
-                          if (active) {
-                              vipMembershipStatus = "VIP AKTIF"
-                          } else {
-                              resolveTrialEntitlement(uid, false) { trialActive, _ ->
-                                  if (trialActive) {
-                                      vipMembershipStatus = "TRIAL AKTIF"
-                                  } else {
-                                      checkTrialAvailability(uid) { available ->
-                                          vipMembershipStatus = if (available) "TRIAL TERSEDIA" else "PAKET STANDAR"
-                                      }
-                                  }
-                              }
-                          }
+                          vipMembershipStatus = if (active) "VIP AKTIF" else "PAKET STANDAR"
                       }
                       .addOnFailureListener {
                           val cached = VipEntitlementCache.isActive(this, uid)
                           vipMembershipStatus = if (cached) "VIP AKTIF • OFFLINE" else "PAKET STANDAR"
                       }
-              }
-
-              // Trial ditawarkan hanya jika akun dan Android ID belum pernah diklaim.
-              private fun checkTrialAvailability(uid: String, callback: (Boolean) -> Unit) {
-                  val deviceId = currentTrialDeviceId()
-                  if (deviceId.isBlank()) {
-                      callback(false)
-                      return
-                  }
-                  val db = FirebaseFirestore.getInstance()
-                  db.collection("trial_entitlements").document(uid)
-                      .get(com.google.firebase.firestore.Source.SERVER)
-                      .addOnSuccessListener { entitlement ->
-                          if (entitlement.exists()) {
-                              callback(false)
-                          } else {
-                              db.collection("trial_devices").document(deviceId)
-                                  .get(com.google.firebase.firestore.Source.SERVER)
-                                  .addOnSuccessListener { device -> callback(!device.exists()) }
-                                  .addOnFailureListener { callback(false) }
-                          }
-                      }
-                      .addOnFailureListener { callback(false) }
-              }
-
-              private fun currentTrialDeviceId(): String {
-                  return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                      .orEmpty()
-                      .takeIf { it.matches(Regex("^[A-Za-z0-9_-]{16,64}$")) }
-                      .orEmpty()
-              }
-
-                  private fun fetchTrustedServerTime(uid: String, callback: (Long) -> Unit) {
-                      val clockRef = FirebaseFirestore.getInstance().collection("trial_clock").document(uid)
-                      clockRef.set(mapOf("serverTime" to FieldValue.serverTimestamp()))
-                          .addOnSuccessListener {
-                              clockRef.get(com.google.firebase.firestore.Source.SERVER)
-                                  .addOnSuccessListener { clock -> callback(clock.getTimestamp("serverTime")?.toDate()?.time ?: 0L) }
-                                  .addOnFailureListener { callback(0L) }
-                          }
-                          .addOnFailureListener { callback(0L) }
-                  }
-
-              private fun resolveTrialEntitlement(
-                  uid: String,
-                  startIfMissing: Boolean,
-                  callback: (Boolean, Long) -> Unit
-              ) {
-                  val deviceId = currentTrialDeviceId()
-                  if (deviceId.isBlank()) {
-                      callback(false, 0L)
-                      return
-                  }
-
-                  val db = FirebaseFirestore.getInstance()
-                  val trialRef = db.collection("trial_entitlements").document(uid)
-
-                  fun deliver(snapshot: com.google.firebase.firestore.DocumentSnapshot) {
-                      val storedDeviceId = snapshot.getString("deviceId").orEmpty()
-                      val startedAt = snapshot.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-                      val expiresAt = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
-                      fetchTrustedServerTime(uid) { serverNow ->
-                          callback(serverNow > 0L && snapshot.exists() && storedDeviceId == deviceId && expiresAt > serverNow, expiresAt)
-                      }
-                  }
-
-                  trialRef.get(com.google.firebase.firestore.Source.SERVER)
-                      .addOnSuccessListener { existing ->
-                          if (existing.exists()) {
-                              deliver(existing)
-                          } else if (!startIfMissing) {
-                              callback(false, 0L)
-                          } else {
-                              val deviceRef = db.collection("trial_devices").document(deviceId)
-                              deviceRef.get(com.google.firebase.firestore.Source.SERVER)
-                                  .addOnSuccessListener { device ->
-                                      if (device.exists()) {
-                                          callback(false, 0L)
-                                      } else {
-                                          val batch = db.batch()
-                                          batch.set(deviceRef, mapOf(
-                                              "uid" to uid,
-                                              "deviceId" to deviceId,
-                                              "startedAt" to FieldValue.serverTimestamp()
-                                          ))
-                                          batch.set(trialRef, mapOf(
-                                              "uid" to uid,
-                                              "deviceId" to deviceId,
-                                              "startedAt" to FieldValue.serverTimestamp()
-                                          ))
-                                          batch.commit()
-                                              .addOnSuccessListener {
-                                                  trialRef.get(com.google.firebase.firestore.Source.SERVER)
-                                                      .addOnSuccessListener { created -> deliver(created) }
-                                                      .addOnFailureListener { callback(false, 0L) }
-                                              }
-                                              .addOnFailureListener {
-                                                  // A competing account/device claim wins; never restart the trial.
-                                                  trialRef.get(com.google.firebase.firestore.Source.SERVER)
-                                                      .addOnSuccessListener { raced -> deliver(raced) }
-                                                      .addOnFailureListener { callback(false, 0L) }
-                                              }
-                                      }
-                                  }
-                                  .addOnFailureListener { callback(false, 0L) }
-                          }
-                      }
-                      .addOnFailureListener { callback(false, 0L) }
               }
 
               private val permissionLauncher =
@@ -1352,27 +1228,9 @@ jobs:
                                           activateVerifiedVip(true, expiresAt, false)
                                       } else {
                                           VipEntitlementCache.clear(this, userUid)
-                                          // Periksa Trial yang sudah ada tanpa memulai waktu baru.
-                                          // Untuk Trial pertama, catatan Firebase baru dibuat setelah iklan selesai
-                                          // dan tepat sebelum widget VIP benar-benar dijalankan.
-                                          // Trial VIP tidak melewati iklan paket Standard.
-                                          // Waktu 72 jam baru dimulai saat pengguna menekan AKTIFKAN WIDGET.
-                                          resolveTrialEntitlement(userUid, false) { existingTrialActive, _ ->
-                                              if (existingTrialActive) {
-                                                  vipMembershipStatus = "TRIAL AKTIF"
-                                                  startWidgetService(FloatingVoiceService.MODE_VIP)
-                                              } else {
-                                                  resolveTrialEntitlement(userUid, true) { trialStarted, _ ->
-                                                      if (trialStarted) {
-                                                          vipMembershipStatus = "TRIAL AKTIF"
-                                                          startWidgetService(FloatingVoiceService.MODE_VIP)
-                                                      } else {
-                                                          vipMembershipStatus = "PAKET STANDAR"
-                                                          startWidgetService(FloatingVoiceService.MODE_STANDARD)
-                                                      }
-                                                  }
-                                              }
-                                          }
+                                          VipEntitlementCache.clear(this, userUid)
+                                          vipMembershipStatus = "PAKET STANDAR"
+                                          startWidgetService(FloatingVoiceService.MODE_STANDARD)
                                       }
                                   }
                                   .addOnFailureListener { useOfflineEntitlement() }
@@ -1604,9 +1462,7 @@ jobs:
               val Panel = Color(0xFF111F32)
               val Cyan = Color(0xFF35D6E8)
               val Muted = Color(0xFF9DB2C9)
-              val isVipPlus = vipMembershipStatus.startsWith("VIP AKTIF") ||
-                  vipMembershipStatus.startsWith("TRIAL AKTIF") ||
-                  vipMembershipStatus == "TRIAL TERSEDIA"
+              val isVipPlus = vipMembershipStatus.startsWith("VIP AKTIF")
               val notificationContext = LocalContext.current
               val updateContext = LocalContext.current
               val updateScope = rememberCoroutineScope()
@@ -2172,16 +2028,6 @@ jobs:
                               ) {
                                   Text(mAsistenUiText("🎙   AKTIFKAN WIDGET", isEnglish), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                               }
-                              if (vipMembershipStatus == "TRIAL TERSEDIA" || vipMembershipStatus == "TRIAL AKTIF") {
-                                  Spacer(Modifier.height(7.dp))
-                                  Text(
-                                      "TRIAL 72 JAM",
-                                      color = Color(0xFFFF3B30),
-                                      fontSize = 12.sp,
-                                      fontWeight = FontWeight.Black,
-                                      letterSpacing = 1.2.sp
-                                  )
-                              }
                               Spacer(Modifier.height(12.dp))
                               Text(message, color = if (message.contains("diaktifkan")) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
                           }
@@ -2210,7 +2056,7 @@ jobs:
                               Row(verticalAlignment = Alignment.CenterVertically) {
                                   Column(modifier = Modifier.weight(1f)) {
                                       Text(
-                                          if (vipMembershipStatus == "TRIAL TERSEDIA" || vipMembershipStatus == "TRIAL AKTIF") "VIP MEMBER" else mAsistenUiText("TINGKATKAN KE VIP", isEnglish),
+                                          mAsistenUiText("TINGKATKAN KE VIP", isEnglish),
                                           color = if (isVipPlus) premiumGold else Cyan,
                                           fontSize = 12.sp,
                                           fontWeight = FontWeight.ExtraBold,
@@ -2233,7 +2079,7 @@ jobs:
                                   shape = RoundedCornerShape(13.dp)
                               ) {
                                   Text(
-                                      if (vipMembershipStatus == "TRIAL TERSEDIA" || vipMembershipStatus == "TRIAL AKTIF" || vipMembershipStatus.startsWith("VIP AKTIF")) "VIP MEMBER" else mAsistenUiText("LIHAT PAKET VIP", isEnglish),
+                                      if (vipMembershipStatus.startsWith("VIP AKTIF")) "VIP MEMBER" else mAsistenUiText("LIHAT PAKET VIP", isEnglish),
                                       fontWeight = FontWeight.ExtraBold
                                   )
                               }
@@ -3244,8 +3090,6 @@ jobs:
               private var serviceInitialized = false
               private var modeVerificationRequest = 0
               private var membershipListener: com.google.firebase.firestore.ListenerRegistration? = null
-              private var trialListener: com.google.firebase.firestore.ListenerRegistration? = null
-              private var trialExpiryRunnable: Runnable? = null
               private lateinit var windowManager: WindowManager
               private lateinit var container: FrameLayout
               private lateinit var micButton: View
@@ -3412,15 +3256,11 @@ jobs:
                           val vipActive = member.getString("membershipStatus") == "ACTIVE" &&
                               (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                           if (vipActive) {
-                              trialListener?.remove()
-                              trialListener = null
-                              trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                              trialExpiryRunnable = null
                               VipEntitlementCache.save(this, uid, true, expiresAt, false)
                               configureMode(true)
                           } else {
                               VipEntitlementCache.clear(this, uid)
-                              verifyTrialEntitlement(uid, verificationId)
+                              configureMode(false)
                           }
                       }
                       .addOnFailureListener {
@@ -3429,82 +3269,6 @@ jobs:
                               configureMode(cached)
                           }
                       }
-              }
-
-              private fun currentTrialDeviceId(): String {
-                  return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                      .orEmpty()
-                      .takeIf { it.matches(Regex("^[A-Za-z0-9_-]{16,64}$")) }
-                      .orEmpty()
-              }
-
-              private fun fetchTrustedServerTime(uid: String, callback: (Long) -> Unit) {
-                  val clockRef = FirebaseFirestore.getInstance().collection("trial_clock").document(uid)
-                  clockRef.set(mapOf("serverTime" to FieldValue.serverTimestamp()))
-                      .addOnSuccessListener {
-                          clockRef.get(com.google.firebase.firestore.Source.SERVER)
-                              .addOnSuccessListener { clock -> callback(clock.getTimestamp("serverTime")?.toDate()?.time ?: 0L) }
-                              .addOnFailureListener { callback(0L) }
-                      }
-                      .addOnFailureListener { callback(0L) }
-              }
-
-              private fun verifyTrialEntitlement(uid: String, verificationId: Int) {
-                  FirebaseFirestore.getInstance().collection("trial_entitlements").document(uid)
-                      .get(com.google.firebase.firestore.Source.SERVER)
-                      .addOnSuccessListener { trial ->
-                          if (verificationId != modeVerificationRequest) return@addOnSuccessListener
-                          fetchTrustedServerTime(uid) { serverNow ->
-                              if (verificationId != modeVerificationRequest) return@fetchTrustedServerTime
-                              val deviceId = currentTrialDeviceId()
-                              val storedDeviceId = trial.getString("deviceId").orEmpty()
-                              val startedAt = trial.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-                              val expiresAt = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
-                              val trialActive = serverNow > 0L && trial.exists() &&
-                                  deviceId.isNotBlank() && storedDeviceId == deviceId && expiresAt > serverNow
-                              if (trialActive) {
-                                  configureMode(true)
-                                  watchTrialEntitlement(uid, expiresAt)
-                              } else {
-                                  trialListener?.remove()
-                                  trialListener = null
-                                  trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                                  trialExpiryRunnable = null
-                                  configureMode(false)
-                              }
-                          }
-                      }
-                      .addOnFailureListener {
-                          if (verificationId == modeVerificationRequest && !vipMode) configureMode(false)
-                      }
-              }
-
-              private fun watchTrialEntitlement(uid: String, expiresAt: Long) {
-                  trialListener?.remove()
-                  trialListener = FirebaseFirestore.getInstance().collection("trial_entitlements").document(uid)
-                      .addSnapshotListener { snapshot, error ->
-                          if (error == null && snapshot != null && !snapshot.metadata.isFromCache) {
-                              fetchTrustedServerTime(uid) { serverNow ->
-                                  val deviceId = currentTrialDeviceId()
-                                  val storedDeviceId = snapshot.getString("deviceId").orEmpty()
-                                  val startedAt = snapshot.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-                                  val latestExpiry = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
-                                  if (serverNow <= 0L || !snapshot.exists() || storedDeviceId != deviceId || latestExpiry <= serverNow) {
-                                      verifyRegularVip(uid, modeVerificationRequest)
-                                  }
-                              }
-                          }
-                      }
-                  trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                  fetchTrustedServerTime(uid) { serverNow ->
-                      if (serverNow <= 0L) {
-                          verifyRegularVip(uid, modeVerificationRequest)
-                          return@fetchTrustedServerTime
-                      }
-                      val expiryCheck = Runnable { verifyRegularVip(uid, modeVerificationRequest) }
-                      trialExpiryRunnable = expiryCheck
-                      handler.postDelayed(expiryCheck, (expiresAt - serverNow).coerceAtLeast(0L))
-                  }
               }
 
               // Mode Standar dan VIP memakai siklus hidup terpisah.
@@ -3532,10 +3296,6 @@ jobs:
                   } else {
                       membershipListener?.remove()
                       membershipListener = null
-                      trialListener?.remove()
-                      trialListener = null
-                      trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                      trialExpiryRunnable = null
                   }
 
                   createOverlay()
@@ -3599,10 +3359,6 @@ jobs:
                   releaseVipWakeLock()
                   membershipListener?.remove()
                   membershipListener = null
-                  trialListener?.remove()
-                  trialListener = null
-                  trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                  trialExpiryRunnable = null
                   try { speechRecognizer?.cancel() } catch (_: Exception) {}
                   try { speechRecognizer?.destroy() } catch (_: Exception) {}
                   speechRecognizer = null
@@ -3660,7 +3416,7 @@ jobs:
                       .document(uid)
                       .addSnapshotListener { snapshot, error ->
                           if (error != null || snapshot == null) {
-                              // Gangguan jaringan bukan bukti bahwa VIP atau Trial telah berakhir.
+                              // Gangguan jaringan bukan bukti bahwa VIP telah berakhir.
                               return@addSnapshotListener
                           }
 
@@ -3668,16 +3424,11 @@ jobs:
                           val vipStillActive = snapshot.getString("membershipStatus") == "ACTIVE" &&
                               (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                           if (vipStillActive) {
-                              trialListener?.remove()
-                              trialListener = null
-                              trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                              trialExpiryRunnable = null
                               VipEntitlementCache.save(this, uid, true, expiresAt, false)
                           } else if (!snapshot.metadata.isFromCache) {
-                              // VIP berakhir: periksa hak Trial 72 jam sebelum kembali ke Standar.
                               VipEntitlementCache.clear(this, uid)
                               handler.post {
-                                  if (vipMode) verifyTrialEntitlement(uid, modeVerificationRequest)
+                                  if (vipMode) configureMode(false)
                               }
                           }
                       }
