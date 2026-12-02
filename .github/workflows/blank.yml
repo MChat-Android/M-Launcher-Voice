@@ -2228,7 +2228,10 @@ jobs:
                                   ),
                                   shape = RoundedCornerShape(13.dp)
                               ) {
-                                  Text(mAsistenUiText("LIHAT PAKET VIP", isEnglish), fontWeight = FontWeight.ExtraBold)
+                                  Text(
+                                      if (vipMembershipStatus == "TRIAL TERSEDIA" || vipMembershipStatus == "TRIAL AKTIF" || vipMembershipStatus.startsWith("VIP AKTIF")) "VIP MEMBER" else mAsistenUiText("LIHAT PAKET VIP", isEnglish),
+                                      fontWeight = FontWeight.ExtraBold
+                                  )
                               }
                           }
                       }
