@@ -877,7 +877,13 @@ jobs:
                               vipMembershipStatus = "VIP AKTIF"
                           } else {
                               resolveTrialEntitlement(uid, false) { trialActive, _ ->
-                                  vipMembershipStatus = if (trialActive) "TRIAL AKTIF" else "PAKET STANDAR"
+                                  if (trialActive) {
+                                      vipMembershipStatus = "TRIAL AKTIF"
+                                  } else {
+                                      checkTrialAvailability(uid) { available ->
+                                          vipMembershipStatus = if (available) "TRIAL TERSEDIA" else "PAKET STANDAR"
+                                      }
+                                  }
                               }
                           }
                       }
@@ -885,6 +891,29 @@ jobs:
                           val cached = VipEntitlementCache.isActive(this, uid)
                           vipMembershipStatus = if (cached) "VIP AKTIF • OFFLINE" else "PAKET STANDAR"
                       }
+              }
+
+              // Trial ditawarkan hanya jika akun dan Android ID belum pernah diklaim.
+              private fun checkTrialAvailability(uid: String, callback: (Boolean) -> Unit) {
+                  val deviceId = currentTrialDeviceId()
+                  if (deviceId.isBlank()) {
+                      callback(false)
+                      return
+                  }
+                  val db = FirebaseFirestore.getInstance()
+                  db.collection("trial_entitlements").document(uid)
+                      .get(com.google.firebase.firestore.Source.SERVER)
+                      .addOnSuccessListener { entitlement ->
+                          if (entitlement.exists()) {
+                              callback(false)
+                          } else {
+                              db.collection("trial_devices").document(deviceId)
+                                  .get(com.google.firebase.firestore.Source.SERVER)
+                                  .addOnSuccessListener { device -> callback(!device.exists()) }
+                                  .addOnFailureListener { callback(false) }
+                          }
+                      }
+                      .addOnFailureListener { callback(false) }
               }
 
               private fun currentTrialDeviceId(): String {
@@ -1322,20 +1351,20 @@ jobs:
                                           // Periksa Trial yang sudah ada tanpa memulai waktu baru.
                                           // Untuk Trial pertama, catatan Firebase baru dibuat setelah iklan selesai
                                           // dan tepat sebelum widget VIP benar-benar dijalankan.
+                                          // Trial VIP tidak melewati iklan paket Standard.
+                                          // Waktu 72 jam baru dimulai saat pengguna menekan AKTIFKAN WIDGET.
                                           resolveTrialEntitlement(userUid, false) { existingTrialActive, _ ->
-                                              showStandardAdThen {
-                                                  if (existingTrialActive) {
-                                                      vipMembershipStatus = "TRIAL AKTIF"
-                                                      startWidgetService(FloatingVoiceService.MODE_VIP)
-                                                  } else {
-                                                      resolveTrialEntitlement(userUid, true) { trialStarted, _ ->
-                                                          if (trialStarted) {
-                                                              vipMembershipStatus = "TRIAL AKTIF"
-                                                              startWidgetService(FloatingVoiceService.MODE_VIP)
-                                                          } else {
-                                                              vipMembershipStatus = "PAKET STANDAR"
-                                                              startWidgetService(FloatingVoiceService.MODE_STANDARD)
-                                                          }
+                                              if (existingTrialActive) {
+                                                  vipMembershipStatus = "TRIAL AKTIF"
+                                                  startWidgetService(FloatingVoiceService.MODE_VIP)
+                                              } else {
+                                                  resolveTrialEntitlement(userUid, true) { trialStarted, _ ->
+                                                      if (trialStarted) {
+                                                          vipMembershipStatus = "TRIAL AKTIF"
+                                                          startWidgetService(FloatingVoiceService.MODE_VIP)
+                                                      } else {
+                                                          vipMembershipStatus = "PAKET STANDAR"
+                                                          startWidgetService(FloatingVoiceService.MODE_STANDARD)
                                                       }
                                                   }
                                               }
@@ -1572,7 +1601,8 @@ jobs:
               val Cyan = Color(0xFF35D6E8)
               val Muted = Color(0xFF9DB2C9)
               val isVipPlus = vipMembershipStatus.startsWith("VIP AKTIF") ||
-                  vipMembershipStatus.startsWith("TRIAL AKTIF")
+                  vipMembershipStatus.startsWith("TRIAL AKTIF") ||
+                  vipMembershipStatus == "TRIAL TERSEDIA"
               val notificationContext = LocalContext.current
               val updateContext = LocalContext.current
               val updateScope = rememberCoroutineScope()
@@ -2138,6 +2168,16 @@ jobs:
                               ) {
                                   Text(mAsistenUiText("🎙   AKTIFKAN WIDGET", isEnglish), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                               }
+                              if (vipMembershipStatus == "TRIAL TERSEDIA" || vipMembershipStatus == "TRIAL AKTIF") {
+                                  Spacer(Modifier.height(7.dp))
+                                  Text(
+                                      "TRIAL 72 JAM",
+                                      color = Color(0xFFFF3B30),
+                                      fontSize = 12.sp,
+                                      fontWeight = FontWeight.Black,
+                                      letterSpacing = 1.2.sp
+                                  )
+                              }
                               Spacer(Modifier.height(12.dp))
                               Text(message, color = if (message.contains("diaktifkan")) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
                           }
@@ -2165,7 +2205,13 @@ jobs:
                           Column(modifier = Modifier.padding(18.dp)) {
                               Row(verticalAlignment = Alignment.CenterVertically) {
                                   Column(modifier = Modifier.weight(1f)) {
-                                      Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                      Text(
+                                          if (vipMembershipStatus == "TRIAL TERSEDIA" || vipMembershipStatus == "TRIAL AKTIF") "VIP MEMBER" else mAsistenUiText("TINGKATKAN KE VIP", isEnglish),
+                                          color = if (isVipPlus) premiumGold else Cyan,
+                                          fontSize = 12.sp,
+                                          fontWeight = FontWeight.ExtraBold,
+                                          letterSpacing = 1.sp
+                                      )
                                       Spacer(Modifier.height(5.dp))
                                       Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                       Text(mAsistenUiText("Mulai Rp29.000 / bulan", isEnglish), color = Muted, fontSize = 11.sp)
