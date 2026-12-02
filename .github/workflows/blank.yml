@@ -27,9 +27,10 @@ jobs:
 
       - name: Audit admin dependencies
         run: |
+          # Rebuild the lockfile from the pinned, reviewed Firebase Admin version.
+          npm install --package-lock-only --prefix admin-tools --ignore-scripts --no-audit --no-fund
           npm ci --prefix admin-tools
-          # Apply only non-breaking security fixes; never force a Firebase Admin major upgrade.
-          npm audit fix --prefix admin-tools --no-fund
+          # Fail only on high/critical vulnerabilities; moderate advisories remain visible in the log.
           npm audit --prefix admin-tools --audit-level=high
 
       - name: Setup Node.js for Firestore rules tests
