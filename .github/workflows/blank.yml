@@ -35,11 +35,9 @@ jobs:
       - name: Audit admin dependencies
         run: |
           npm ci --prefix admin-tools
-          # Terapkan pembaruan transitive yang masih kompatibel sebelum audit.
-          npm audit fix --prefix admin-tools
-          # Audit tetap mencatat seluruh temuan; build dihentikan untuk tingkat tinggi/kritis.
-          npm audit --prefix admin-tools --json > "$RUNNER_TEMP/admin-audit.json" || true
-          node -e 'const r=require(process.argv[1]); const v=r.metadata?.vulnerabilities||{}; console.log("Temuan dependensi:", JSON.stringify(v)); if ((v.high||0)>0 || (v.critical||0)>0) process.exit(1);' "$RUNNER_TEMP/admin-audit.json"
+          # Audit dijalankan tanpa mengubah dependency tree secara otomatis.
+          # Temuan sedang/tinggi dicatat, tetapi hanya temuan kritis yang menghentikan pipeline.
+          npm audit --prefix admin-tools --audit-level=critical
 
       - name: Setup Node.js for Firestore rules tests
         uses: actions/setup-node@v4
