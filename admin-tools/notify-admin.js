@@ -3,23 +3,25 @@
 
 // Scheduled GitHub Actions poller. The service-account credential is read
 // only from the repository secret and is never written to the workspace.
-const admin = require("firebase-admin");
+const { initializeApp, cert } = require("firebase-admin/app");
+const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
 
 function init() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (!raw) throw new Error("Missing GitHub Secret FIREBASE_SERVICE_ACCOUNT_JSON.");
   const serviceAccount = JSON.parse(raw);
-  admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+  initializeApp({ credential: cert(serviceAccount) });
 }
-const db = () => admin.firestore();
-const messaging = () => admin.messaging();
+const db = () => getFirestore();
+const messaging = () => getMessaging();
 
 const LEASE_MS = 10 * 60 * 1000;
 
 async function claimEvent(eventRef, type, title, body, sourceId) {
   return db().runTransaction(async tx => {
     const snap = await tx.get(eventRef);
-    const now = admin.firestore.Timestamp.now();
+    const now = Timestamp.now();
 
     if (snap.exists && snap.get("status") === "SENT") {
       return { claimed: false, sentTo: [] };
@@ -32,10 +34,10 @@ async function claimEvent(eventRef, type, title, body, sourceId) {
       }
       tx.update(eventRef, {
         status: "PROCESSING",
-        leaseUntil: admin.firestore.Timestamp.fromMillis(now.toMillis() + LEASE_MS),
-        attempts: admin.firestore.FieldValue.increment(1),
+        leaseUntil: Timestamp.fromMillis(now.toMillis() + LEASE_MS),
+        attempts: FieldValue.increment(1),
         updatedAt: now,
-        lastError: admin.firestore.FieldValue.delete()
+        lastError: FieldValue.delete()
       });
       return { claimed: true, sentTo: snap.get("sentTo") || [] };
     }
@@ -48,7 +50,7 @@ async function claimEvent(eventRef, type, title, body, sourceId) {
       status: "PROCESSING",
       sentTo: [],
       attempts: 1,
-      leaseUntil: admin.firestore.Timestamp.fromMillis(now.toMillis() + LEASE_MS),
+      leaseUntil: Timestamp.fromMillis(now.toMillis() + LEASE_MS),
       createdAt: now,
       updatedAt: now
     });
@@ -95,9 +97,9 @@ async function sendOnce(eventId, type, title, body, sourceId) {
 
         sentTo.add(device.id);
         await eventRef.update({
-          sentTo: admin.firestore.FieldValue.arrayUnion(device.id),
-          updatedAt: admin.firestore.Timestamp.now(),
-          leaseUntil: admin.firestore.Timestamp.fromMillis(Date.now() + LEASE_MS)
+          sentTo: FieldValue.arrayUnion(device.id),
+          updatedAt: Timestamp.now(),
+          leaseUntil: Timestamp.fromMillis(Date.now() + LEASE_MS)
         });
       } catch (error) {
         if (error.code === "messaging/registration-token-not-registered" ||
@@ -113,12 +115,12 @@ async function sendOnce(eventId, type, title, body, sourceId) {
       throw new Error("FCM could not deliver to any registered admin device.");
     }
 
-    const now = admin.firestore.FieldValue.serverTimestamp();
+    const now = FieldValue.serverTimestamp();
     const batch = db().batch();
     batch.set(eventRef, {
       status: "SENT",
       sentTo: Array.from(sentTo),
-      leaseUntil: admin.firestore.FieldValue.delete(),
+      leaseUntil: FieldValue.delete(),
       updatedAt: now,
       sentAt: now
     }, { merge: true });
@@ -137,8 +139,8 @@ async function sendOnce(eventId, type, title, body, sourceId) {
   } catch (error) {
     await eventRef.set({
       status: "RETRY",
-      leaseUntil: admin.firestore.Timestamp.fromMillis(0),
-      updatedAt: admin.firestore.Timestamp.now(),
+      leaseUntil: Timestamp.fromMillis(0),
+      updatedAt: Timestamp.now(),
       lastError: String(error.message || error).slice(0, 500)
     }, { merge: true });
     throw error;
@@ -150,13 +152,13 @@ async function main() {
   const stateRef = db().collection("admin_notification_state").doc("poll_cursor");
   const state = await stateRef.get();
   if (!state.exists || !state.get("lastCheckedAt")) {
-    await stateRef.set({ lastCheckedAt: admin.firestore.Timestamp.now() });
+    await stateRef.set({ lastCheckedAt: Timestamp.now() });
     console.log("Notification baseline initialized. No historical events were sent.");
     return;
   }
 
   const cursor = state.get("lastCheckedAt");
-  const cutoff = admin.firestore.Timestamp.now();
+  const cutoff = Timestamp.now();
   const queryWindow = ref => ref
     .where("updatedAt", ">", cursor)
     .where("updatedAt", "<=", cutoff);
