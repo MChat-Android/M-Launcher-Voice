@@ -1,0 +1,37 @@
+name: M Asisten Admin Push Notifications
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Check for new admin events every 30 minutes.
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m-asisten-admin-notifications
+  cancel-in-progress: false
+
+jobs:
+  notify-admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin-tools/package-lock.json
+
+      - name: Install trusted admin dependencies
+        run: npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
+
+      - name: Send pending admin notifications
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node admin-tools/notify-admin.js

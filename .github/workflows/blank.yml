@@ -3,6 +3,9 @@ name: Build M Launcher Voice
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -17,8 +20,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate VIP admin tool
-        run: node --check admin-tools/vip-admin.js
+      - name: Validate trusted admin tools
+        run: |
+          node --check admin-tools/vip-admin.js
+          node --check admin-tools/notify-admin.js
 
       - name: Audit admin dependencies
         run: |
@@ -156,6 +161,7 @@ jobs:
               implementation("com.google.android.gms:play-services-ads:24.9.0")
               implementation("com.google.firebase:firebase-auth")
               implementation("com.google.firebase:firebase-firestore")
+              implementation("com.google.firebase:firebase-messaging")
           }
           EOF
 
@@ -236,6 +242,10 @@ jobs:
                   android:allowBackup="false">
 
                   <meta-data
+                      android:name="com.google.firebase.messaging.default_notification_channel_id"
+                      android:value="m_asisten_updates"/>
+
+                  <meta-data
                       android:name="com.google.android.gms.ads.APPLICATION_ID"
                       android:value="ca-app-pub-3940256099942544~3347511713"/>
 
@@ -259,6 +269,14 @@ jobs:
                       android:name=".FloatingVoiceService"
                       android:exported="false"
                       android:foregroundServiceType="microphone"/>
+
+                  <service
+                      android:name=".MAsistenAdminMessagingService"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+                      </intent-filter>
+                  </service>
 
                   <receiver
                       android:name=".VipNotificationReceiver"
@@ -306,6 +324,8 @@ jobs:
           import com.google.firebase.auth.GoogleAuthProvider
           import com.google.firebase.firestore.FieldValue
           import com.google.firebase.firestore.FirebaseFirestore
+          import com.google.firebase.firestore.SetOptions
+          import com.google.firebase.messaging.FirebaseMessaging
           import androidx.compose.foundation.Image
           import androidx.compose.foundation.background
           import androidx.compose.foundation.clickable
@@ -602,6 +622,74 @@ jobs:
               }
           }
 
+          class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMessagingService() {
+              private fun signOutPending(): Boolean =
+                  getSharedPreferences("m_asisten_admin_push", android.content.Context.MODE_PRIVATE)
+                      .getBoolean("signout_pending", false)
+
+              override fun onNewToken(token: String) {
+                  super.onNewToken(token)
+                  if (signOutPending()) return
+                  val user = FirebaseAuth.getInstance().currentUser ?: return
+                  user.getIdToken(true).addOnSuccessListener { result ->
+                      if (result.claims["admin"] == true &&
+                          FirebaseAuth.getInstance().currentUser?.uid == user.uid &&
+                          !signOutPending()
+                      ) {
+                          saveAdminToken(user.uid, token)
+                      }
+                  }
+              }
+
+              override fun onMessageReceived(message: com.google.firebase.messaging.RemoteMessage) {
+                  super.onMessageReceived(message)
+                  if (signOutPending()) return
+                  val user = FirebaseAuth.getInstance().currentUser ?: return
+                  user.getIdToken(true).addOnSuccessListener { result ->
+                      if (result.claims["admin"] != true ||
+                          FirebaseAuth.getInstance().currentUser?.uid != user.uid ||
+                          signOutPending()
+                      ) return@addOnSuccessListener
+
+                      val title = message.data["title"] ?: "M Asisten • Admin"
+                      val body = message.data["body"] ?: "Ada aktivitas baru di M Asisten."
+                      val eventId = message.data["eventId"].orEmpty()
+                      val notificationId = if (eventId.isNotBlank()) {
+                          (eventId.hashCode() and 0x7fffffff).coerceAtLeast(1)
+                      } else {
+                          (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+                      }
+                      MAsistenNotifications.post(this, notificationId, title, body)
+                  }
+              }
+
+              private fun saveAdminToken(uid: String, token: String) {
+                  val data = hashMapOf<String, Any>(
+                      "uid" to uid,
+                      "token" to token,
+                      "platform" to "android",
+                      "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                  )
+                  FirebaseFirestore.getInstance()
+                      .collection("admin_devices")
+                      .document(uid)
+                      .set(data, SetOptions.merge())
+              }
+          }
+
+          private fun saveAdminToken(uid: String, token: String) {
+              val data = hashMapOf<String, Any>(
+                  "uid" to uid,
+                  "token" to token,
+                  "platform" to "android",
+                  "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+              )
+              FirebaseFirestore.getInstance()
+                  .collection("admin_devices")
+                  .document(uid)
+                  .set(data, SetOptions.merge())
+          }
+
           class MainActivity : ComponentActivity() {
 
               private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
@@ -715,9 +803,45 @@ jobs:
                           if (isAdminAccount) {
                               VipEntitlementCache.save(this, user.uid, true, 0L, true)
                               vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                              ensureAdminPushPermission(user)
                           }
                       }
                       .addOnFailureListener { isAdminAccount = false }
+              }
+
+              private fun ensureAdminPushPermission(user: com.google.firebase.auth.FirebaseUser) {
+                  if (Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                          message = "Izinkan notifikasi agar pemberitahuan admin M Asisten dapat diterima."
+                      }
+                      adminNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                  } else {
+                      registerAdminPushToken(user)
+                  }
+              }
+
+              private fun registerAdminPushToken(user: com.google.firebase.auth.FirebaseUser) {
+                  FirebaseMessaging.getInstance().token
+                      .addOnSuccessListener { token ->
+                          user.getIdToken(true).addOnSuccessListener { result ->
+                              if (result.claims["admin"] == true && FirebaseAuth.getInstance().currentUser?.uid == user.uid) {
+                                  getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+                                      .edit().putBoolean("signout_pending", false).apply()
+                                  val data = hashMapOf<String, Any>(
+                                      "uid" to user.uid,
+                                      "token" to token,
+                                      "platform" to "android",
+                                      "updatedAt" to FieldValue.serverTimestamp()
+                                  )
+                                  FirebaseFirestore.getInstance()
+                                      .collection("admin_devices")
+                                      .document(user.uid)
+                                      .set(data, SetOptions.merge())
+                              }
+                          }
+                      }
               }
 
               private fun loadVipMembership(uid: String) {
@@ -856,6 +980,14 @@ jobs:
                       }
                   }
 
+              private val adminNotificationPermissionLauncher =
+                  registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                      val user = FirebaseAuth.getInstance().currentUser
+                      if (granted && user != null && isAdminAccount) {
+                          registerAdminPushToken(user)
+                      }
+                  }
+
               private val overlayLauncher =
                   registerForActivityResult(
                       ActivityResultContracts.StartActivityForResult()
@@ -893,6 +1025,7 @@ jobs:
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+                  MAsistenNotifications.createChannels(this)
                   MobileAds.initialize(this) {
                       runOnUiThread { loadStandardInterstitial() }
                   }
@@ -1027,21 +1160,39 @@ jobs:
               }
 
               private fun signOutAccount() {
-                  // Akhiri sesi widget sebelum mengunci kembali akses ke halaman beranda.
-                  stopService(Intent(this, FloatingVoiceService::class.java))
-                  isAuthenticated = false
-                  isGoogleSignInLoading = false
-                  // Keluar dari Firebase dan sesi Google agar pengguna bisa memilih akun kedua.
-                  FirebaseAuth.getInstance().signOut()
-                  val webClientId = resources.getIdentifier("default_web_client_id", "string", packageName)
-                  val optionsBuilder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail()
-                  if (webClientId != 0) optionsBuilder.requestIdToken(getString(webClientId))
-                  GoogleSignIn.getClient(this, optionsBuilder.build()).signOut()
-                  googleAccountName = ""
-                  googleAccountEmail = ""
-                  vipMembershipStatus = "BELUM AKTIF"
-                  isAdminAccount = false
-                  message = "Akun berhasil keluar. Silakan masuk dengan akun lain."
+                  val currentUser = FirebaseAuth.getInstance().currentUser
+                  val pushPrefs = getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+                  val finishLogout = {
+                      stopService(Intent(this, FloatingVoiceService::class.java))
+                      isAuthenticated = false
+                      isGoogleSignInLoading = false
+                      FirebaseAuth.getInstance().signOut()
+                      val webClientId = resources.getIdentifier("default_web_client_id", "string", packageName)
+                      val optionsBuilder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail()
+                      if (webClientId != 0) optionsBuilder.requestIdToken(getString(webClientId))
+                      GoogleSignIn.getClient(this, optionsBuilder.build()).signOut()
+                      googleAccountName = ""
+                      googleAccountEmail = ""
+                      vipMembershipStatus = "BELUM AKTIF"
+                      isAdminAccount = false
+                      message = "Akun berhasil keluar. Silakan masuk dengan akun lain."
+                  }
+
+                  if (currentUser != null && isAdminAccount) {
+                      pushPrefs.edit().putBoolean("signout_pending", true).apply()
+                      FirebaseFirestore.getInstance().collection("admin_devices")
+                          .document(currentUser.uid).delete()
+                          .addOnSuccessListener {
+                              FirebaseMessaging.getInstance().deleteToken()
+                                  .addOnCompleteListener { finishLogout() }
+                          }
+                          .addOnFailureListener {
+                              pushPrefs.edit().putBoolean("signout_pending", false).apply()
+                              message = "Pendaftaran notifikasi admin gagal dihapus. Akun belum dikeluarkan. Periksa koneksi lalu coba lagi."
+                          }
+                  } else {
+                      finishLogout()
+                  }
               }
 
               private fun beginSetup() {
