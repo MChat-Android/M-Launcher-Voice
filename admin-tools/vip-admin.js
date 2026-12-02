@@ -3,15 +3,17 @@
 
 // Trusted operator tool. Run only on a private admin computer with a Firebase
 // service-account credential. Never ship this file's credentials in the APK.
-const admin = require("firebase-admin");
+const { initializeApp, applicationDefault } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 
 if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
   console.error("Set GOOGLE_APPLICATION_CREDENTIALS to a private service-account JSON file.");
   process.exit(1);
 }
-admin.initializeApp({ credential: admin.credential.applicationDefault() });
-const db = admin.firestore();
-const auth = admin.auth();
+initializeApp({ credential: applicationDefault() });
+const db = getFirestore();
+const auth = getAuth();
 
 const PLANS = {
   "VIP+ Mingguan (7 hari)": { amount: 15000, days: 7 },
@@ -57,17 +59,17 @@ async function main() {
         tx.update(requestRef, {
           status: "REJECTED",
           adminUid: operatorUid,
-          reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+          reviewedAt: FieldValue.serverTimestamp(),
           adminNote: note || "Pembayaran belum dapat diverifikasi."
         });
         return;
       }
       const plan = PLANS[payment.plan];
       if (!plan || payment.amountIdr !== plan.amount) throw new Error("Plan/amount mismatch; refusing activation.");
-      const now = admin.firestore.Timestamp.now();
+      const now = Timestamp.now();
       const expiresAt = plan.days === null
         ? null
-        : admin.firestore.Timestamp.fromMillis(now.toMillis() + plan.days * 24 * 60 * 60 * 1000);
+        : Timestamp.fromMillis(now.toMillis() + plan.days * 24 * 60 * 60 * 1000);
       const memberSnap = await tx.get(memberRef);
       if (!memberSnap.exists) throw new Error("VIP member profile does not exist. Ask the user to sign in to M Asisten first.");
       tx.update(memberRef, {
@@ -81,7 +83,7 @@ async function main() {
       tx.update(requestRef, {
         status: "VERIFIED",
         adminUid: operatorUid,
-        reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+        reviewedAt: FieldValue.serverTimestamp(),
         adminNote: note || "Pembayaran diverifikasi."
       });
     });
