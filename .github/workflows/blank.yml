@@ -1470,6 +1470,7 @@ jobs:
               var latestUpdateVersion by remember { mutableStateOf("") }
               var latestUpdateNotes by remember { mutableStateOf("") }
               var latestUpdateApkUrl by remember { mutableStateOf("") }
+              var latestUpdateSha256 by remember { mutableStateOf("") }
               var updateDownloadId by remember { mutableStateOf<Long?>(null) }
               var updateDownloadMessage by remember { mutableStateOf("") }
 
@@ -1540,6 +1541,27 @@ jobs:
                           updateDownloadMessage = "Berkas APK tidak dapat dibaca. Silakan unduh ulang."
                           return
                       }
+                      val expectedSha256 = latestUpdateSha256.trim().lowercase()
+                      if (!expectedSha256.matches(Regex("[a-f0-9]{64}"))) {
+                          updateDownloadMessage = "Data keamanan pembaruan tidak valid. Unduh ulang dari pemeriksaan pembaruan."
+                          return
+                      }
+                      val actualSha256 = updateContext.contentResolver.openInputStream(apkUri)?.use { input ->
+                          val digest = java.security.MessageDigest.getInstance("SHA-256")
+                          val buffer = ByteArray(8192)
+                          while (true) {
+                              val count = input.read(buffer)
+                              if (count < 0) break
+                              digest.update(buffer, 0, count)
+                          }
+                          digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+                      } ?: throw IllegalStateException("APK tidak dapat dibaca untuk pemeriksaan keamanan.")
+                      if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                          manager.remove(downloadId)
+                          updateDownloadId = null
+                          updateDownloadMessage = "Pemeriksaan keamanan gagal. APK tidak akan dipasang. Silakan periksa pembaruan kembali."
+                          return
+                      }
                       val installIntent = Intent(Intent.ACTION_VIEW).apply {
                           setDataAndType(apkUri, "application/vnd.android.package-archive")
                           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1571,48 +1593,56 @@ jobs:
                   updateScope.launch {
                       try {
                           val result = withContext(Dispatchers.IO) {
-                              val connection = java.net.URL("https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases/latest")
+                              val connection = java.net.URL("https://github.com/MChat-Android/M-Launcher-Voice/releases/latest/download/version.json")
                                   .openConnection() as java.net.HttpURLConnection
                               try {
                                   connection.requestMethod = "GET"
-                                  connection.connectTimeout = 12000
-                                  connection.readTimeout = 12000
-                                  connection.setRequestProperty("Accept", "application/vnd.github+json")
+                                  connection.connectTimeout = 15000
+                                  connection.readTimeout = 15000
+                                  connection.setRequestProperty("Accept", "application/json")
+                                  connection.setRequestProperty("Cache-Control", "no-cache")
                                   connection.setRequestProperty("User-Agent", "M-Asisten-Android")
                                   val status = connection.responseCode
-                                  if (status == 404) throw IllegalStateException("Belum ada pembaruan resmi yang diterbitkan.")
+                                  if (status == 404) throw IllegalStateException("Belum ada paket pembaruan yang diterbitkan.")
                                   if (status !in 200..299) throw IllegalStateException("Server pembaruan merespons kode $status.")
                                   val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                                  val tag = json.optString("tag_name", "").removePrefix("v")
-                                  val notes = json.optString("body", "").take(2500)
-                                  val assets = json.optJSONArray("assets")
-                                  var apk = ""
-                                  if (assets != null) {
-                                      for (index in 0 until assets.length()) {
-                                          val asset = assets.optJSONObject(index) ?: continue
-                                          if (asset.optString("name") == "masisten.apk") {
-                                              apk = asset.optString("browser_download_url", "")
-                                              break
-                                          }
-                                      }
+                                  val remoteCode = json.optLong("versionCode", 0L)
+                                  val versionName = json.optString("versionName", "").trim()
+                                  val apk = json.optString("apkUrl", "").trim()
+                                  val sha256 = json.optString("sha256", "").trim().lowercase()
+                                  val notes = json.optString("releaseNotes", "").take(2500)
+                                  val apkUri = android.net.Uri.parse(apk)
+                                  if (remoteCode <= 0L || versionName.isBlank()) {
+                                      throw IllegalStateException("Informasi versi pembaruan tidak lengkap.")
                                   }
-                                  Triple(tag, notes, apk)
+                                  if (apkUri.scheme != "https" || apkUri.host != "github.com" ||
+                                      !apkUri.path.orEmpty().contains("/releases/download/") ||
+                                      !apkUri.path.orEmpty().endsWith("/masisten.apk")
+                                  ) {
+                                      throw IllegalStateException("Tautan APK pembaruan tidak valid.")
+                                  }
+                                  if (!sha256.matches(Regex("[a-f0-9]{64}"))) {
+                                      throw IllegalStateException("Checksum keamanan APK tidak valid.")
+                                  }
+                                  listOf(remoteCode.toString(), versionName, notes, apk, sha256)
                               } finally {
                                   connection.disconnect()
                               }
                           }
-                          val currentVersion = try {
-                              updateContext.packageManager.getPackageInfo(updateContext.packageName, 0).versionName ?: "0"
-                          } catch (_: Exception) { "0" }
-                          latestUpdateVersion = result.first
-                          latestUpdateNotes = result.second
-                          latestUpdateApkUrl = result.third
-                          updateAvailable = result.first.isNotBlank() && compareAppVersions(result.first, currentVersion) > 0
+                          val currentCode = try {
+                              val info = updateContext.packageManager.getPackageInfo(updateContext.packageName, 0)
+                              if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                          } catch (_: Exception) { 0L }
+                          val remoteCode = result[0].toLongOrNull() ?: 0L
+                          latestUpdateVersion = result[1]
+                          latestUpdateNotes = result[2]
+                          latestUpdateApkUrl = result[3]
+                          latestUpdateSha256 = result[4]
+                          updateAvailable = remoteCode > currentCode
                           updateMessage = when {
-                              result.first.isBlank() -> "Versi terbaru tidak terbaca."
-                              latestUpdateApkUrl.isBlank() -> "Rilis v${result.first} ditemukan, tetapi berkas masisten.apk belum tersedia."
-                              updateAvailable -> "Pembaruan tersedia: v${result.first}. Versi terpasang: v${currentVersion}."
-                              else -> "M Asisten sudah menggunakan versi terbaru (v${currentVersion})."
+                              remoteCode <= 0L -> "Nomor versi pembaruan tidak valid."
+                              updateAvailable -> "Pembaruan tersedia: v${latestUpdateVersion}. Versi terpasang: ${currentCode}."
+                              else -> "M Asisten sudah menggunakan versi terbaru (v${latestUpdateVersion})."
                           }
                       } catch (error: Exception) {
                           updateMessage = error.message ?: "Pemeriksaan pembaruan gagal. Periksa koneksi internet."
@@ -7538,16 +7568,34 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
 
-      - name: Prepare Download Filename
+      - name: Prepare Download Filename and Update Metadata
+        env:
+          APP_VERSION_CODE: ${{ steps.automatic_version.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.automatic_version.outputs.version_name }}
         run: |
+          set -euo pipefail
           cp app/build/outputs/apk/release/app-release.apk masisten.apk
           test -s masisten.apk
+          APK_SHA256=$(sha256sum masisten.apk | awk '{print $1}')
+          cat > version.json <<EOF
+          {
+            "versionCode": ${APP_VERSION_CODE},
+            "versionName": "${APP_VERSION_NAME}",
+            "apkUrl": "https://github.com/MChat-Android/M-Launcher-Voice/releases/download/v${APP_VERSION_NAME}/masisten.apk",
+            "sha256": "${APK_SHA256}",
+            "releaseNotes": "Pembaruan resmi M Asisten."
+          }
+          EOF
+          python3 -m json.tool version.json > /dev/null
+          echo "Checksum APK: ${APK_SHA256}"
 
-      - name: Upload Signed APK
+      - name: Upload Signed APK and Update Metadata
         uses: actions/upload-artifact@v4
         with:
           name: M-Asisten-APK
-          path: masisten.apk
+          path: |
+            masisten.apk
+            version.json
           if-no-files-found: error
       - name: Read M Asisten Version
         id: app_version
@@ -7568,7 +7616,9 @@ jobs:
 
             APK: masisten.apk
             Paket Android: com.m.launchervoice
-          files: masisten.apk
+          files: |
+            masisten.apk
+            version.json
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
