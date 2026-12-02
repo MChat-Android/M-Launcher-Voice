@@ -27,11 +27,14 @@ jobs:
 
       - name: Audit admin dependencies
         run: |
-          # Rebuild the lockfile from the pinned, reviewed Firebase Admin version.
-          npm install --package-lock-only --prefix admin-tools --ignore-scripts --no-audit --no-fund
-          npm ci --prefix admin-tools
+          # Rebuild the lockfile from scratch so it matches the pinned Firebase Admin version.
+          cd admin-tools
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci
+          cd ..
           # Verify all modular Firebase Admin entry points used by both operator tools.
-          node -e "require('firebase-admin/app'); require('firebase-admin/auth'); require('firebase-admin/firestore'); require('firebase-admin/messaging'); console.log('Firebase Admin modular API imports OK')"
+          node -e "require('./admin-tools/node_modules/firebase-admin/app'); require('./admin-tools/node_modules/firebase-admin/auth'); require('./admin-tools/node_modules/firebase-admin/firestore'); require('./admin-tools/node_modules/firebase-admin/messaging'); console.log('Firebase Admin modular API imports OK')"
           # Fail only on high/critical vulnerabilities; moderate advisories remain visible in the log.
           npm audit --prefix admin-tools --audit-level=high
 
