@@ -3,6 +3,7 @@ name: M Asisten Admin Push Notifications
 on:
   workflow_dispatch:
   schedule:
+    # Check for new admin events every 30 minutes.
     - cron: "*/30 * * * *"
 
 permissions:
