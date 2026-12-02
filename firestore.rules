@@ -16,13 +16,6 @@ service cloud.firestore {
         && value.matches('^[A-Za-z0-9_-]+$');
     }
 
-    function validTrialDeviceId(value) {
-      return value is string
-        && value.size() >= 16
-        && value.size() <= 64
-        && value.matches('^[A-Za-z0-9_-]+$');
-    }
-
     function isAdmin() {
       return request.auth != null && request.auth.token.admin == true;
     }
@@ -118,61 +111,6 @@ service cloud.firestore {
               && request.resource.data.testPaymentRequestId.size() > 0)));
 
       allow delete: if false;
-    }
-
-    // Jam tepercaya: klien hanya dapat menyimpan timestamp yang ditetapkan server.
-    // Dipakai untuk menghitung kedaluwarsa Trial tanpa mempercayai jam perangkat.
-    match /trial_clock/{userId} {
-      allow read: if signedInAs(userId);
-      allow create, update: if signedInAs(userId)
-        && request.resource.data.keys().hasOnly(['serverTime'])
-        && request.resource.data.serverTime == request.time;
-      allow delete: if false;
-    }
-
-    // Trial hanya dapat dibuat sekali per akun dan sekali per Android ID.
-    // Waktu mulai wajib berasal dari server; dokumen tidak dapat diubah atau dihapus.
-    match /trial_entitlements/{userId} {
-      allow read: if signedInAs(userId);
-
-      allow create: if verifiedOwner(userId)
-        && request.resource.data.keys().hasOnly(['uid', 'deviceId', 'startedAt'])
-        && request.resource.data.uid == userId
-        && validTrialDeviceId(request.resource.data.deviceId)
-        && request.resource.data.startedAt == request.time
-        && getAfter(/databases/$(database)/documents/trial_devices/$(request.resource.data.deviceId)).data.deviceId
-          == request.resource.data.deviceId
-        && getAfter(/databases/$(database)/documents/trial_devices/$(request.resource.data.deviceId)).data.uid
-          == userId;
-
-      allow update, delete: if false;
-    }
-
-    match /trial_devices/{deviceId} {
-      // ID yang belum diklaim boleh diperiksa; data perangkat terdaftar hanya
-      // dapat dibaca kembali oleh akun pemiliknya.
-      allow get: if request.auth != null
-        && (!exists(/databases/$(database)/documents/trial_devices/$(deviceId))
-          || resource.data.uid == request.auth.uid);
-      allow list: if false;
-
-      // Klaim perangkat wajib satu batch dengan entitlement milik akun yang sama.
-      // Ini mencegah akun lain mengunci Android ID secara terpisah.
-      allow create: if request.auth != null
-        && request.auth.token.email_verified == true
-        && request.resource.data.keys().hasOnly(['uid', 'deviceId', 'startedAt'])
-        && request.resource.data.uid == request.auth.uid
-        && validTrialDeviceId(deviceId)
-        && request.resource.data.deviceId == deviceId
-        && request.resource.data.startedAt == request.time
-        && getAfter(/databases/$(database)/documents/trial_entitlements/$(request.auth.uid)).data.uid
-          == request.auth.uid
-        && getAfter(/databases/$(database)/documents/trial_entitlements/$(request.auth.uid)).data.deviceId
-          == deviceId
-        && getAfter(/databases/$(database)/documents/trial_entitlements/$(request.auth.uid)).data.startedAt
-          == request.time;
-
-      allow update, delete: if false;
     }
 
     match /users/{userId} {
