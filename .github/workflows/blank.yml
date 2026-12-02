@@ -32,6 +32,8 @@ jobs:
           rm -f package-lock.json
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci
+          # Apply only compatible transitive security patches; never force major upgrades.
+          npm audit fix --no-fund
           cd ..
           # Verify all modular Firebase Admin entry points used by both operator tools.
           node -e "require('./admin-tools/node_modules/firebase-admin/app'); require('./admin-tools/node_modules/firebase-admin/auth'); require('./admin-tools/node_modules/firebase-admin/firestore'); require('./admin-tools/node_modules/firebase-admin/messaging'); console.log('Firebase Admin modular API imports OK')"
