@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 "use strict";
 
-// Scheduled GitHub Actions poller. Uses a dedicated Firebase service account
-// stored only in the FIREBASE_SERVICE_ACCOUNT_JSON GitHub Actions secret.
+// Scheduled GitHub Actions poller. The service-account credential is read
+// only from the repository secret and is never written to the workspace.
 const admin = require("firebase-admin");
 
 function init() {
@@ -14,49 +14,135 @@ function init() {
 const db = () => admin.firestore();
 const messaging = () => admin.messaging();
 
+const LEASE_MS = 10 * 60 * 1000;
+
+async function claimEvent(eventRef, type, title, body, sourceId) {
+  return db().runTransaction(async tx => {
+    const snap = await tx.get(eventRef);
+    const now = admin.firestore.Timestamp.now();
+
+    if (snap.exists && snap.get("status") === "SENT") {
+      return { claimed: false, sentTo: [] };
+    }
+
+    if (snap.exists) {
+      const leaseUntil = snap.get("leaseUntil");
+      if (leaseUntil && leaseUntil.toMillis() > now.toMillis()) {
+        return { claimed: false, sentTo: [] };
+      }
+      tx.update(eventRef, {
+        status: "PROCESSING",
+        leaseUntil: admin.firestore.Timestamp.fromMillis(now.toMillis() + LEASE_MS),
+        attempts: admin.firestore.FieldValue.increment(1),
+        updatedAt: now,
+        lastError: admin.firestore.FieldValue.delete()
+      });
+      return { claimed: true, sentTo: snap.get("sentTo") || [] };
+    }
+
+    tx.create(eventRef, {
+      type,
+      title,
+      body,
+      sourceId: String(sourceId || ""),
+      status: "PROCESSING",
+      sentTo: [],
+      attempts: 1,
+      leaseUntil: admin.firestore.Timestamp.fromMillis(now.toMillis() + LEASE_MS),
+      createdAt: now,
+      updatedAt: now
+    });
+    return { claimed: true, sentTo: [] };
+  });
+}
+
 async function sendOnce(eventId, type, title, body, sourceId) {
   const eventRef = db().collection("admin_notification_events").doc(eventId);
-  const prior = await eventRef.get();
-  if (prior.exists) return false;
+  const claim = await claimEvent(eventRef, type, title, body, sourceId);
+  if (!claim.claimed) return false;
 
-  const devices = await db().collection("admin_devices").get();
-  const tokens = devices.docs
-    .map(doc => ({ id: doc.id, token: doc.get("token") }))
-    .filter(item => typeof item.token === "string" && item.token.length >= 20);
-  if (!tokens.length) {
-    throw new Error("No registered admin device. Sign in to M Asisten with the admin account and allow notifications.");
-  }
+  try {
+    const devices = await db().collection("admin_devices").get();
+    const tokens = devices.docs
+      .map(doc => ({ id: doc.id, token: doc.get("token") }))
+      .filter(item => typeof item.token === "string" && item.token.length >= 20);
 
-  const sentTo = [];
-  for (const device of tokens) {
-    try {
-      await messaging().send({
-        token: device.token,
-        notification: { title, body },
-        data: { type, sourceId: String(sourceId || ""), title, body },
-        android: { priority: "high", notification: { channelId: "m_asisten_updates", sound: "default" } }
-      });
-      sentTo.push(device.id);
-    } catch (error) {
-      if (error.code === "messaging/registration-token-not-registered" ||
-          error.code === "messaging/invalid-registration-token") {
-        await db().collection("admin_devices").doc(device.id).delete();
-      } else {
+    if (!tokens.length) {
+      throw new Error("No registered admin device. Sign in using the admin account and allow notifications.");
+    }
+
+    const sentTo = new Set(claim.sentTo);
+    for (const device of tokens) {
+      if (sentTo.has(device.id)) continue;
+
+      try {
+        // Data-only message: Android must run the app service, which re-checks
+        // the current Firebase admin claim before showing anything on screen.
+        await messaging().send({
+          token: device.token,
+          data: {
+            eventId,
+            type,
+            sourceId: String(sourceId || ""),
+            title,
+            body
+          },
+          android: {
+            priority: "high",
+            ttl: 60 * 60 * 1000
+          }
+        });
+
+        sentTo.add(device.id);
+        await eventRef.update({
+          sentTo: admin.firestore.FieldValue.arrayUnion(device.id),
+          updatedAt: admin.firestore.Timestamp.now(),
+          leaseUntil: admin.firestore.Timestamp.fromMillis(Date.now() + LEASE_MS)
+        });
+      } catch (error) {
+        if (error.code === "messaging/registration-token-not-registered" ||
+            error.code === "messaging/invalid-registration-token") {
+          await db().collection("admin_devices").doc(device.id).delete();
+          continue;
+        }
         throw error;
       }
     }
-  }
-  if (!sentTo.length) {
-    throw new Error("FCM could not deliver to any registered admin device.");
-  }
 
-  const now = admin.firestore.FieldValue.serverTimestamp();
-  await eventRef.create({ type, sourceId: String(sourceId || ""), sentTo, createdAt: now });
-  await db().collection("admin_notifications").doc(eventId).set({
-    type, title, body, sourceId: String(sourceId || ""), createdAt: now, read: false
-  });
-  console.log("Sent:", type, "->", sentTo.length, "admin device(s)");
-  return true;
+    if (!sentTo.size) {
+      throw new Error("FCM could not deliver to any registered admin device.");
+    }
+
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const batch = db().batch();
+    batch.set(eventRef, {
+      status: "SENT",
+      sentTo: Array.from(sentTo),
+      leaseUntil: admin.firestore.FieldValue.delete(),
+      updatedAt: now,
+      sentAt: now
+    }, { merge: true });
+    batch.set(db().collection("admin_notifications").doc(eventId), {
+      type,
+      title,
+      body,
+      sourceId: String(sourceId || ""),
+      createdAt: now,
+      read: false
+    }, { merge: true });
+    await batch.commit();
+
+    console.log("Sent:", type, "->", sentTo.size, "admin device(s)");
+    return true;
+  } catch (error) {
+    await eventRef.set({
+      status: "RETRY",
+      leaseUntil: admin.firestore.Timestamp.fromMillis(0),
+      updatedAt: admin.firestore.Timestamp.now(),
+      lastError: String(error.message || error).slice(0, 500)
+    }, { merge: true });
+    throw error;
+  }
 }
 
 async function main() {
@@ -71,9 +157,11 @@ async function main() {
 
   const cursor = state.get("lastCheckedAt");
   const cutoff = admin.firestore.Timestamp.now();
-  const queryWindow = ref => ref.where("updatedAt", ">", cursor).where("updatedAt", "<=", cutoff);
+  const queryWindow = ref => ref
+    .where("updatedAt", ">", cursor)
+    .where("updatedAt", "<=", cutoff);
 
-  // New account profiles are created on the first successful M Asisten sign-in.
+  // Account profiles are created on the first successful M Asisten sign-in.
   const users = await db().collection("vip_members")
     .where("lastLoginAt", ">", cursor)
     .where("lastLoginAt", "<=", cutoff)
@@ -83,7 +171,7 @@ async function main() {
       "signup_" + doc.id,
       "NEW_USER",
       "Pengguna baru M Asisten",
-      "Akun baru telah berhasil mendaftar: " + (doc.get("email") || "email tidak tersedia"),
+      "Akun baru telah berhasil mendaftar.",
       doc.id
     );
   }
@@ -119,6 +207,7 @@ async function main() {
     }
   }
 
+  // Advance only after every discovered event has been processed successfully.
   await stateRef.set({ lastCheckedAt: cutoff }, { merge: true });
   console.log("Polling complete.");
 }
