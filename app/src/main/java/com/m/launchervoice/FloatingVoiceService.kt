@@ -45,6 +45,12 @@ class FloatingVoiceService : Service() {
         const val MODE_VIP = "vip"
     }
 
+    private enum class AppOpenResult {
+        OPENED,
+        AMBIGUOUS,
+        NOT_FOUND
+    }
+
     private var vipMode = false
     private var serviceInitialized = false
     private var modeVerificationRequest = 0
@@ -2895,14 +2901,14 @@ class FloatingVoiceService : Service() {
                         showMessage("Hasilnya $formatted")
                     }
                 }
-            } else if (!openAppByName("kalkulator", "calculator")) {
+            } else if (openAppByName("kalkulator", "calculator") == AppOpenResult.NOT_FOUND) {
                 showMessage("Aplikasi kalkulator tidak ditemukan")
             }
             return
         }
 
         if (text.contains("youtube")) {
-            if (!openAppByName("youtube")) {
+            if (openAppByName("youtube") == AppOpenResult.NOT_FOUND) {
                 showMessage("Aplikasi YouTube tidak ditemukan")
             }
             return
@@ -2960,7 +2966,7 @@ class FloatingVoiceService : Service() {
         }
 
         if (text.contains("galeri") || text.contains("album") || text.contains("gallery")) {
-            if (!openAppByName("galeri", "gallery", "photos", "foto")) {
+            if (openAppByName("galeri", "gallery", "photos", "foto") == AppOpenResult.NOT_FOUND) {
                 launchIntent(
                     Intent(Intent.ACTION_VIEW).apply {
                         type = "image/*"
@@ -3012,10 +3018,10 @@ class FloatingVoiceService : Service() {
             text == "buka wa" || text == "buka whatsapp" ||
             text == "bukakan wa" || text == "bukakan whatsapp"
         if (requestsWhatsApp) {
-            if (openAppByName("WhatsApp")) {
-                showMessage("WhatsApp dibuka.")
-            } else {
-                showMessage("WhatsApp tidak ditemukan. Pastikan aplikasinya terpasang.")
+            when (openAppByName("WhatsApp")) {
+                AppOpenResult.OPENED -> showMessage("WhatsApp dibuka.")
+                AppOpenResult.NOT_FOUND -> showMessage("WhatsApp tidak ditemukan. Pastikan aplikasinya terpasang.")
+                AppOpenResult.AMBIGUOUS -> Unit
             }
             return
         }
@@ -3739,7 +3745,7 @@ class FloatingVoiceService : Service() {
                 "identitas kependudukan digital" to arrayOf("Identitas Kependudukan Digital", "IKD")
             )
             val aliases = appAliases[target] ?: arrayOf(target)
-            if (!openAppByName(*aliases)) {
+            if (openAppByName(*aliases) == AppOpenResult.NOT_FOUND) {
                 showMessage("Aplikasi $target tidak ditemukan atau tidak tersedia pada mode ini")
             }
         } else {
@@ -4085,10 +4091,60 @@ class FloatingVoiceService : Service() {
         }
     }
 
-    private fun openAppByName(vararg names: String): Boolean {
+    private fun normalizeAppName(value: String): String =
+        value.lowercase(Locale("id", "ID"))
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    // Menggabungkan kata agar "fine drama" tetap cocok dengan label "FineDrama".
+    private fun compactAppName(value: String): String =
+        normalizeAppName(value).replace(" ", "")
+
+    // Kunci bunyi sederhana untuk variasi transkripsi nama Inggris oleh SpeechRecognizer.
+    // Contoh: "FineDrama" dan ucapan/transkripsi "fain drama" menjadi kunci yang sama.
+    private fun phoneticAppName(value: String): String {
+        var sound = compactAppName(value)
+            .replace("ph", "f")
+            .replace("ck", "k")
+            .replace("qu", "kw")
+            .replace("ai", "i")
+            .replace("ay", "i")
+            .replace("ee", "i")
+            .replace("ea", "i")
+            .replace("oo", "u")
+            .replace("x", "ks")
+        if (sound.length > 3 && sound.endsWith("e")) {
+            sound = sound.dropLast(1)
+        }
+        return sound
+    }
+
+    private fun appNameSimilarity(first: String, second: String): Double {
+        if (first.isBlank() || second.isBlank()) return 0.0
+        if (first == second) return 1.0
+        val previous = IntArray(second.length + 1) { it }
+        val current = IntArray(second.length + 1)
+        for (i in first.indices) {
+            current[0] = i + 1
+            for (j in second.indices) {
+                val cost = if (first[i] == second[j]) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + cost
+                )
+            }
+            for (j in previous.indices) previous[j] = current[j]
+        }
+        val distance = previous[second.length]
+        return 1.0 - distance.toDouble() / maxOf(first.length, second.length)
+    }
+
+    private fun openAppByName(vararg names: String): AppOpenResult {
         return try {
             // Selalu ambil daftar launcher terbaru saat perintah diucapkan.
-            // Aplikasi yang baru dipasang tidak perlu didaftarkan manual atau menunggu cache.
+            // Aplikasi yang baru dipasang otomatis ikut dikenali tanpa cache/manual registration.
             val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
             }
@@ -4102,18 +4158,17 @@ class FloatingVoiceService : Service() {
                 packageManager.queryIntentActivities(launcherIntent, 0)
             }
 
-            fun normalizeAppName(value: String): String =
-                value.lowercase(Locale("id", "ID"))
-                    .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-                    .replace(Regex("\\s+"), " ")
-                    .trim()
-
             val aliases = names.map(::normalizeAppName)
                 .filter { it.length >= 2 }
                 .distinct()
-            if (aliases.isEmpty()) return false
+            if (aliases.isEmpty()) return AppOpenResult.NOT_FOUND
 
-            val matched = apps.mapNotNull { app ->
+            val compactAliases = aliases.map(::compactAppName).distinct()
+            val phoneticAliases = aliases.map(::phoneticAppName)
+                .filter { it.length >= 5 }
+                .distinct()
+
+            val candidates = apps.mapNotNull { app ->
                 val targetPackage = app.activityInfo.packageName
                 if (targetPackage == packageName ||
                     (!vipMode && !isBuiltInSystemApp(targetPackage))
@@ -4122,36 +4177,74 @@ class FloatingVoiceService : Service() {
                 } else {
                     val label = normalizeAppName(app.loadLabel(packageManager).toString())
                     val packageLabel = normalizeAppName(targetPackage.substringAfterLast('.'))
+                    val compactLabel = compactAppName(label)
+                    val compactPackage = compactAppName(packageLabel)
+                    val phoneticLabel = phoneticAppName(label)
+                    val phoneticPackage = phoneticAppName(packageLabel)
+
                     val score = when {
                         aliases.any { label == it || packageLabel == it } -> 0
-                        aliases.any { label.startsWith(it) || packageLabel.startsWith(it) } -> 1
-                        aliases.any { it.length >= 3 && (label.contains(it) || packageLabel.contains(it)) } -> 2
-                        aliases.any { it.length >= 3 && (it.contains(label) || it.contains(packageLabel)) } -> 3
-                        else -> null
+                        compactAliases.any { compactLabel == it || compactPackage == it } -> 1
+                        aliases.any {
+                            it.length >= 4 &&
+                                (label.startsWith(it) || packageLabel.startsWith(it))
+                        } -> 2
+                        aliases.any {
+                            it.length >= 4 &&
+                                (label.contains(it) || packageLabel.contains(it))
+                        } -> 3
+                        phoneticAliases.any {
+                            phoneticLabel == it || phoneticPackage == it
+                        } -> 4
+                        else -> {
+                            val bestSimilarity = compactAliases.maxOfOrNull { alias ->
+                                maxOf(
+                                    appNameSimilarity(compactLabel, alias),
+                                    appNameSimilarity(compactPackage, alias)
+                                )
+                            } ?: 0.0
+                            if (compactAliases.any { it.length >= 6 } &&
+                                bestSimilarity >= 0.80
+                            ) 5 else null
+                        }
                     }
-                    if (score == null) null else app to score
+                    if (score == null) null else Triple(app, score, label)
                 }
-            }.sortedWith(
-                compareBy<Pair<android.content.pm.ResolveInfo, Int>> { it.second }
-                    .thenBy { it.first.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
-                    .thenBy { it.first.activityInfo.packageName }
-            ).firstOrNull()?.first
+            }.distinctBy { it.first.activityInfo.packageName }
+                .sortedWith(
+                    compareBy<Triple<android.content.pm.ResolveInfo, Int, String>> { it.second }
+                        .thenBy { it.third }
+                        .thenBy { it.first.activityInfo.packageName }
+                )
 
-            if (matched != null) {
-                // Jalankan komponen launcher yang benar-benar ditemukan, bukan menebak nama paket.
-                val launch = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                    setClassName(
-                        matched.activityInfo.packageName,
-                        matched.activityInfo.name
-                    )
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                launchIntent(launch)
-                true
-            } else false
+            val best = candidates.firstOrNull() ?: return AppOpenResult.NOT_FOUND
+            val equallyGood = candidates.filter { it.second == best.second }
+            if (equallyGood.size > 1) {
+                val choices = equallyGood.take(3)
+                    .map { it.first.loadLabel(packageManager).toString().trim() }
+                    .distinct()
+                showMessage(
+                    "Ada beberapa aplikasi dengan nama atau bunyi mirip: " +
+                        choices.joinToString(", ") +
+                        ". Ucapkan nama aplikasi secara lebih lengkap."
+                )
+                return AppOpenResult.AMBIGUOUS
+            }
+
+            // Hanya satu kandidat terbaik yang dibuka; tidak pernah menjalankan dua aplikasi.
+            val matched = best.first
+            val launch = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setClassName(
+                    matched.activityInfo.packageName,
+                    matched.activityInfo.name
+                )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            launchIntent(launch)
+            AppOpenResult.OPENED
         } catch (_: Exception) {
-            false
+            AppOpenResult.NOT_FOUND
         }
     }
 
