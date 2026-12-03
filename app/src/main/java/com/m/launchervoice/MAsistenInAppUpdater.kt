@@ -179,6 +179,32 @@ object MAsistenInAppUpdater {
         }
     }
 
+    /** Returns download percentage while DownloadManager is transferring the APK. */
+    fun getDownloadProgress(context: Context): Int? {
+        val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_DOWNLOAD_ID, -1L)
+        if (id < 0L) return null
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val status = if (statusIndex >= 0) cursor.getInt(statusIndex) else -1
+            when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> return 100
+                DownloadManager.STATUS_FAILED -> return -1
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_RUNNING,
+                DownloadManager.STATUS_PAUSED -> {
+                    val downloadedIndex = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                    val totalIndex = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                    val downloaded = if (downloadedIndex >= 0) cursor.getLong(downloadedIndex) else 0L
+                    val total = if (totalIndex >= 0) cursor.getLong(totalIndex) else -1L
+                    return if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                }
+                else -> return null
+            }
+        }
+    }
+
     private fun handleCompletedDownload(context: Context, id: Long) {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
