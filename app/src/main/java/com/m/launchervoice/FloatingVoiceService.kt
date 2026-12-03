@@ -1149,51 +1149,6 @@ class FloatingVoiceService : Service() {
             return "The ${it.groupValues[1]} information could not be read."
         }
 
-        Regex("^Volume diatur ke (\\d+) persen$").matchEntire(message)?.let {
-            return "Volume is set to ${it.groupValues[1]} percent."
-        }
-        Regex("^Baterai tersisa (\\d+) persen, (.+)\\.$").matchEntire(message)?.let {
-            val state = it.groupValues[2]
-                .replace("sedang diisi", "charging")
-                .replace("tidak sedang diisi", "not charging")
-            return "Battery is at ${it.groupValues[1]} percent, $state."
-        }
-        Regex("^Perangkat sudah aktif selama (.+)\\.$").matchEntire(message)?.let {
-            return "The device has been active for ${it.groupValues[1]}."
-        }
-        Regex("^Perangkat sudah menyala selama (.+) sejak terakhir dinyalakan atau dimulai ulang\\.$").matchEntire(message)?.let {
-            return "The device has been powered on for ${it.groupValues[1]} since it was last started or restarted."
-        }
-        Regex("^Keyboard utama perangkat saat ini adalah (.+)\\.$").matchEntire(message)?.let {
-            return "The current default keyboard on this device is ${it.groupValues[1]}."
-        }
-        Regex("^Status keamanan: (.+)\\. Status saat ini: (.+)\\.$").matchEntire(message)?.let {
-            return "Security status: ${it.groupValues[1]}. Current status: ${it.groupValues[2]}."
-        }
-        Regex("^Format jam perangkat: (.+)\\. Format tanggal: (.+)\\.$").matchEntire(message)?.let {
-            return "Device time format: ${it.groupValues[1]}. Date format: ${it.groupValues[2]}."
-        }
-        Regex("^Patch keamanan Android perangkat ini: (.+)\\.$").matchEntire(message)?.let {
-            return "This device's Android security patch: ${it.groupValues[1]}."
-        }
-        Regex("^Teknologi baterai yang dilaporkan perangkat adalah (.+)\\.$").matchEntire(message)?.let {
-            return "The battery technology reported by the device is ${it.groupValues[1]}."
-        }
-        Regex("^Bluetooth sedang (aktif|nonaktif)\\.$").matchEntire(message)?.let {
-            return if (it.groupValues[1] == "aktif") "Bluetooth is on." else "Bluetooth is off."
-        }
-        Regex("^Jumlah siklus pengisian baterai yang dilaporkan perangkat adalah (\\d+) kali\\.$").matchEntire(message)?.let {
-            return "The device reports ${it.groupValues[1]} battery charge cycles."
-        }
-        Regex("^Android mencatat perangkat sudah melakukan boot atau restart sebanyak (\\d+) kali sejak reset pabrik\\.$").matchEntire(message)?.let {
-            return "Android reports that this device has booted or restarted ${it.groupValues[1]} times since the factory reset."
-        }
-        Regex("^Ukuran teks sistem saat ini (\\d+) persen, (.+)\\.$").matchEntire(message)?.let {
-            return "The current system text size is ${it.groupValues[1]} percent, ${it.groupValues[2]}."
-        }
-        Regex("^Informasi (.+) tidak dapat dibaca\\.$").matchEntire(message)?.let {
-            return "The ${it.groupValues[1]} information could not be read."
-        }
         Regex("^Membuka pencarian peta untuk (.+)\\.$").matchEntire(message)?.let {
             return "Opening map search for ${it.groupValues[1]}."
         }
