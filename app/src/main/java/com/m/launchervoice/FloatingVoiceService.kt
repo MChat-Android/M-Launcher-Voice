@@ -3070,6 +3070,7 @@ class FloatingVoiceService : Service() {
             text.contains("main screen") ||
             text.contains("home screen") ||
             text == "home" ||
+            text == "buka home" ||
             text.contains("layar utama") ||
             text.contains("halaman utama") ||
             text == "home"
@@ -3170,6 +3171,7 @@ class FloatingVoiceService : Service() {
             text == "buka info aplikasi m" ||
             text == "info aplikasi m launcher voice" ||
             text == "pengaturan aplikasi m" ||
+            text == "buka pengaturan aplikasi m" ||
             text == "izin aplikasi m launcher voice" ||
             text == "kelola izin aplikasi ini" ||
             text == "buka detail aplikasi ini"
@@ -3190,9 +3192,11 @@ class FloatingVoiceService : Service() {
         if (
             text == "buka pengaturan notifikasi aplikasi m" ||
             text == "pengaturan notifikasi m launcher voice" ||
+            text == "buka pengaturan notifikasi m launcher voice" ||
             text == "atur notifikasi aplikasi ini" ||
             text == "izin notifikasi aplikasi m" ||
-            text == "pengaturan pemberitahuan aplikasi m"
+            text == "pengaturan pemberitahuan aplikasi m" ||
+            text == "buka pengaturan pemberitahuan aplikasi m"
         ) {
             try {
                 val notificationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
