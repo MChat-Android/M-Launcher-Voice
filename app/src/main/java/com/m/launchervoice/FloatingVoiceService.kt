@@ -631,18 +631,29 @@ class FloatingVoiceService : Service() {
                     }
                     engine.setPitch(1.08f)
                     engine.setSpeechRate(1.06f)
-                    pendingSpeechResponse?.let { pending ->
+                    // Hanya satu respons yang boleh diputar saat mesin suara siap.
+                    // Respons perintah tertunda diprioritaskan agar tidak bertumpuk
+                    // dengan sapaan awal VIP.
+                    val pending = pendingSpeechResponse
+                    if (pending != null) {
                         pendingSpeechResponse = null
-                        if (textToSpeechReady) handler.post { speakResponse(pending) }
-                    }
-                    if (vipGreetingPending && vipMode) {
+                        vipGreetingPending = false
+                        if (textToSpeechReady) {
+                            handler.post { speakResponse(pending) }
+                        } else {
+                            handler.post {
+                                showMessage("Text-to-speech tidak tersedia. Silakan periksa paket suara perangkat.")
+                                startVoiceRecognition()
+                            }
+                        }
+                    } else if (vipGreetingPending && vipMode) {
                         handler.post {
                             if (vipGreetingPending && vipMode) {
                                 vipGreetingPending = false
                                 if (textToSpeechReady) {
-                                    speakTextThenListen("Hello M, please say a command.")
+                                    speakTextThenListen("Silahkan ucapkan perintah.")
                                 } else {
-                                    showMessage("Text-to-speech is unavailable. Please install a voice for your device language in Android settings.")
+                                    showMessage("Text-to-speech tidak tersedia. Silakan periksa paket suara perangkat.")
                                     startVoiceRecognition()
                                 }
                             }
@@ -2704,7 +2715,7 @@ class FloatingVoiceService : Service() {
                 text.contains("redup") || text.contains("decrease") ||
                 text.contains("down") -> adjustScreenBrightness(-30)
 
-                else -> openSettings(Settings.ACTION_DISPLAY_SETTINGS)
+                else -> showMessage("Ucapkan naikkan kecerahan, turunkan kecerahan, atau sebutkan persentase kecerahan.")
             }
             return
         }
@@ -2970,7 +2981,7 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        if (text.contains("browser") || text.contains("peramban") || text.contains("internet") || text == "chrome") {
+        if (text.contains("browser") || text.contains("peramban") || text.contains("internet")) {
             val browserIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_APP_BROWSER)
             }
