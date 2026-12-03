@@ -410,6 +410,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        permissionRefresh++
         MAsistenInAppUpdater.resumeCompletedDownload(this)
         MAsistenInAppUpdater.installPending(this, requestPermission = false)
         vipExpiryHandler.removeCallbacks(vipExpiryCheck)
@@ -423,6 +424,8 @@ class MainActivity : ComponentActivity() {
 
     private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
     private var isAuthenticated by mutableStateOf(false)
+    private var showPermissionCenter by mutableStateOf(true)
+    private var permissionRefresh by mutableStateOf(0)
     private var isGoogleSignInLoading by mutableStateOf(false)
     private var googleAccountName by mutableStateOf("")
     private var googleAccountEmail by mutableStateOf("")
@@ -456,6 +459,7 @@ class MainActivity : ComponentActivity() {
                                 message = "Login Google gagal membaca akun."
                             } else {
                                 isAuthenticated = true
+                                showPermissionCenter = true
                                 isGoogleSignInLoading = false
                                 refreshAdminClaim(user)
                                 googleAccountName = user.displayName ?: account.displayName ?: "Pengguna M Asisten"
@@ -625,6 +629,11 @@ class MainActivity : ComponentActivity() {
             }
     }
 
+    private val onboardingPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            permissionRefresh++
+        }
+
     private val permissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -690,6 +699,7 @@ class MainActivity : ComponentActivity() {
 
         FirebaseAuth.getInstance().currentUser?.let { user ->
             isAuthenticated = true
+            showPermissionCenter = true
             googleAccountName = user.displayName ?: "Pengguna M Asisten"
             googleAccountEmail = user.email.orEmpty()
             refreshAdminClaim(user)
@@ -708,17 +718,105 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 if (isAuthenticated && FirebaseAuth.getInstance().currentUser != null) {
-                    MLauncherHome(
-                        message = message,
-                        onActivate = { beginSetup() },
-                        googleAccountName = googleAccountName,
-                        googleAccountEmail = googleAccountEmail,
-                        vipMembershipStatus = vipMembershipStatus,
-                        vipMembershipPlan = vipMembershipPlan,
-                        isAdminAccount = isAdminAccount,
-                        onGoogleSignIn = { startGoogleSignIn() },
-                        onLogout = { signOutAccount() }
-                    )
+                    if (showPermissionCenter) {
+                        val runtimePermissions = listOf(
+                            Manifest.permission.RECORD_AUDIO,
+                            Manifest.permission.CAMERA,
+                            Manifest.permission.READ_CONTACTS
+                        ) + if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+                        val permissionRows = listOf(
+                            Triple("Mikrofon", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, "Diperlukan untuk perintah suara"),
+                            Triple("Kamera", checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED, "Untuk fitur yang menggunakan kamera"),
+                            Triple("Kontak", checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED, "Untuk mencari dan membuka kontak"),
+                            Triple("Notifikasi", Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Untuk pemberitahuan M Asisten"),
+                            Triple("Tampil di atas aplikasi lain", Settings.canDrawOverlays(this), "Diperlukan untuk widget mengambang"),
+                            Triple("Ubah pengaturan sistem", Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this), "Untuk fungsi pengaturan perangkat yang tersedia pada paket VIP")
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState()).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("PUSAT PERIZINAN", color = Cyan, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Halo, $googleAccountName. Periksa izin M Asisten setelah login. Izin yang belum diberikan dapat diaktifkan satu per satu.", color = Color.White, fontSize = 13.sp)
+                            permissionRows.forEach { item ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = Panel),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(item.first, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(item.third, color = Muted, fontSize = 10.sp)
+                                            Text(if (item.second) "SUDAH AKTIF" else "BELUM AKTIF", color = if (item.second) Cyan else Color(0xFFFFC46B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        if (!item.second) {
+                                            TextButton(onClick = {
+                                                when (item.first) {
+                                                    "Tampil di atas aplikasi lain" -> {
+                                                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                                                        startActivity(intent)
+                                                    }
+                                                    "Ubah pengaturan sistem" -> {
+                                                        if (Build.VERSION.SDK_INT >= 23) {
+                                                            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                                            startActivity(intent)
+                                                        }
+                                                    }
+                                                    else -> {
+                                                        val permission = when (item.first) {
+                                                            "Mikrofon" -> Manifest.permission.RECORD_AUDIO
+                                                            "Kamera" -> Manifest.permission.CAMERA
+                                                            "Kontak" -> Manifest.permission.READ_CONTACTS
+                                                            else -> Manifest.permission.POST_NOTIFICATIONS
+                                                        }
+                                                        onboardingPermissionLauncher.launch(arrayOf(permission))
+                                                    }
+                                                }
+                                            }) { Text("AKTIFKAN", color = Cyan, fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    val missing = runtimePermissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                                    if (missing.isNotEmpty()) onboardingPermissionLauncher.launch(missing.toTypedArray())
+                                    else {
+                                        val nextMissing = permissionRows.firstOrNull { !it.second }
+                                        when (nextMissing?.first) {
+                                            "Tampil di atas aplikasi lain" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                                            "Ubah pengaturan sistem" -> if (Build.VERSION.SDK_INT >= 23) startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+                                            else -> showPermissionCenter = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+                            ) { Text("AKTIFKAN IZIN YANG BELUM DIBERIKAN", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            OutlinedButton(
+                                onClick = { showPermissionCenter = false },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                            ) { Text("LANJUT KE M ASISTEN") }
+                            Text("Izin khusus dibuka melalui Pengaturan Android. Izin yang ditolak tetap dapat diaktifkan kembali dari halaman ini saat login berikutnya.", color = Muted, fontSize = 10.sp)
+                        }
+                    } else {
+                        MLauncherHome(
+                            message = message,
+                            onActivate = { beginSetup() },
+                            googleAccountName = googleAccountName,
+                            googleAccountEmail = googleAccountEmail,
+                            vipMembershipStatus = vipMembershipStatus,
+                            vipMembershipPlan = vipMembershipPlan,
+                            isAdminAccount = isAdminAccount,
+                            onGoogleSignIn = { startGoogleSignIn() },
+                            onLogout = { signOutAccount() }
+                        )
+                    }
                 } else {
                     MAsistenLoginScreen(
                         message = message,
@@ -824,6 +922,7 @@ class MainActivity : ComponentActivity() {
         val finishLogout = {
             stopService(Intent(this, FloatingVoiceService::class.java))
             isAuthenticated = false
+            showPermissionCenter = true
             isGoogleSignInLoading = false
             FirebaseAuth.getInstance().signOut()
             val webClientId = resources.getIdentifier("default_web_client_id", "string", packageName)
