@@ -18,7 +18,7 @@ const auth = getAuth();
 const PLANS = {
   "VIP+ Mingguan (7 hari)": { amount: 15000, days: 7 },
   "VIP+ Bulanan (30 hari)": { amount: 50000, days: 30 },
-  "VIP+ Permanen": { amount: 750000, days: null }
+  "VIP+ Permanen": { amount: 499000, days: null }
 };
 
 async function main() {
