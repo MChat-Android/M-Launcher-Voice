@@ -7,7 +7,7 @@ on:
       - rebuild/basic-foundation
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -62,7 +62,34 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk masisten.apk
           test -s masisten.apk
 
-      - name: Upload APK
+      - name: Create release checksum and version
+        id: release_meta
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(sed -n 's/.*versionName = "\\(.*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)
+          VERSION_CODE=$((37 + GITHUB_RUN_NUMBER))
+          test -n "$VERSION_NAME"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          sha256sum masisten.apk > masisten.apk.sha256
+
+      - name: Publish in-app update
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.release_meta.outputs.version_name }}-${{ steps.release_meta.outputs.version_code }}
+          name: M Asisten ${{ steps.release_meta.outputs.version_name }} build ${{ steps.release_meta.outputs.version_code }}
+          body: |
+            Pembaruan resmi M Asisten.
+            Versi aplikasi: ${{ steps.release_meta.outputs.version_name }}
+            Kode versi: ${{ steps.release_meta.outputs.version_code }}
+            APK telah ditandatangani dan checksum SHA-256 disertakan.
+          files: |
+            masisten.apk
+            masisten.apk.sha256
+          make_latest: true
+          fail_on_unmatched_files: true
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: M-Asisten-Basic-Foundation
