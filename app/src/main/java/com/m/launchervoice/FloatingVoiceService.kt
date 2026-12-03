@@ -663,7 +663,7 @@ class FloatingVoiceService : Service() {
             } else if (vipGreetingPending && vipMode) {
                 handler.post {
                     vipGreetingPending = false
-                    showMessage("Text-to-speech is unavailable. Please say a command.")
+                    showMessage("Text-to-speech tidak tersedia. Silakan ucapkan perintah.")
                     startVoiceRecognition()
                 }
             }
