@@ -83,3 +83,16 @@ Membangun ulang M Asisten dari fondasi yang sederhana dan terawat, dengan **satu
 - Perbaikan validasi URI pemasang, ekstraksi nomor versi, dan tampilan layar kecil: 2641c841750a5444c14d5102873f07d14755f2b7, 9b3b7db2977556f8a29cdd0216257f2f8d29192c, 6212c46c5d07582b417fa694a356e04cca114ece, 5b2867efb18896ced291d9fda2574022f5e90b1b.
 - Status build untuk commit terakhir saat checkpoint ini ditulis: workflow Build M Asisten - Fondasi Baru run #17 sedang berjalan; belum boleh disebut hijau sampai hasil akhirnya diverifikasi.
 - Keystore dan empat signing secrets lama tetap dipakai; tidak ada secret yang dihapus atau diganti. Branch main tidak diubah.
+
+
+## Checkpoint 5 — penguatan respons suara Mode Standar
+- Memisahkan pengelola Text-to-Speech ke file StandardSpeechOutput.kt agar inisialisasi mesin suara tidak bercampur dengan logika layar.
+- Bahasa suara mengutamakan Bahasa Indonesia. Jika mesin TTS perangkat tidak menyediakan Bahasa Indonesia, aplikasi mencoba bahasa sistem perangkat.
+- Balasan suara yang diminta sebelum mesin TTS siap disimpan sementara dan diputar setelah mesin siap, sehingga respons awal tidak hilang.
+- Status bahasa/mesin suara ditampilkan pada layar utama agar pengguna mengetahui bahasa suara yang aktif atau jika mesin suara tidak tersedia.
+- Normalisasi teks perintah merapikan spasi berulang dan menggunakan Locale.ROOT sebelum pencocokan perintah.
+- File baru: app/src/main/java/com/m/launchervoice/StandardSpeechOutput.kt.
+- File diperbarui: app/src/main/java/com/m/launchervoice/MainActivity.kt.
+- Commit implementasi: 0124cde30432056c352f8438690ef52817c684ba dan c1a5c2a8b8ec3b6b043b70ca14b5e6e1a508cef6.
+- Build workflow Build M Asisten - Fondasi Baru run #21 sedang berjalan pada saat checkpoint dicatat; jangan anggap hijau sebelum semua langkah termasuk tanda tangan APK dan publikasi rilis selesai.
+- Keystore, signing secrets, Firebase secrets, applicationId, dan branch main tidak diubah.
