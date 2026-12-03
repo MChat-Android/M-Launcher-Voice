@@ -96,3 +96,16 @@ Membangun ulang M Asisten dari fondasi yang sederhana dan terawat, dengan **satu
 - Commit implementasi: 0124cde30432056c352f8438690ef52817c684ba dan c1a5c2a8b8ec3b6b043b70ca14b5e6e1a508cef6.
 - Build workflow Build M Asisten - Fondasi Baru run #21 sedang berjalan pada saat checkpoint dicatat; jangan anggap hijau sebelum semua langkah termasuk tanda tangan APK dan publikasi rilis selesai.
 - Keystore, signing secrets, Firebase secrets, applicationId, dan branch main tidak diubah.
+
+
+## Checkpoint 6 — perluasan perintah suara Mode Standar
+- Menambahkan perintah lisan "bantuan" / "bantuan perintah" untuk membacakan daftar perintah dasar.
+- Menambahkan variasi perintah untuk membuka kontak, jam/alarm, kalender, dan peta.
+- Mempertahankan perintah yang sudah ada: telepon, pesan/SMS, kamera, pengaturan, browser, dan pemeriksaan status VIP.
+- Setiap pembukaan aplikasi kini memeriksa apakah intent berhasil dijalankan dan memberi respons suara yang sesuai jika aplikasi tidak tersedia.
+- Perintah yang tidak dikenal memberi petunjuk agar pengguna mengucapkan "bantuan perintah".
+- File diperbarui: app/src/main/java/com/m/launchervoice/MainActivity.kt.
+- Commit implementasi: aaab6e4a8b692eac279f284e090bd5ba1315fef8 dan fca15bb4d41eaa00038128030051e6bdae18af11.
+- Build #21 pada checkpoint sebelumnya telah selesai hijau, termasuk verifikasi tanda tangan APK, checksum, publikasi pembaruan, dan unggah artifact.
+- Build untuk checkpoint ini harus diverifikasi secara terpisah sebelum disebut hijau.
+- Keystore, signing secrets, Firebase secrets, applicationId, dan branch main tidak diubah.
