@@ -606,8 +606,15 @@ class MainActivity : ComponentActivity() {
             .addOnSuccessListener { snap ->
                 val status = snap.getString("membershipStatus") ?: "FREE"
                 val expiresAt = snap.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                val now = System.currentTimeMillis()
+                if (status == "ACTIVE" && expiresAt > 0L && expiresAt <= now) {
+                    vipExpiryLogoutInProgress = true
+                    VipEntitlementCache.clear(this, uid)
+                    signOutAccount()
+                    return@addOnSuccessListener
+                }
                 val active = status == "ACTIVE" &&
-                    (expiresAt == 0L || expiresAt > System.currentTimeMillis())
+                    (expiresAt == 0L || expiresAt > now)
                 VipEntitlementCache.save(this, uid, active, expiresAt, false)
                 vipMembershipPlan = if (active) snap.getString("membershipPlan").orEmpty() else ""
                 vipMembershipStatus = if (active) "VIP+ AKTIF" else "PAKET STANDAR"
