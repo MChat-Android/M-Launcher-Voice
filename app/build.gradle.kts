@@ -16,7 +16,8 @@ android {
         applicationId = "com.m.launchervoice"
         minSdk = 23
         targetSdk = 35
-        versionCode = 64
+        // CI supplies an increasing code for every build; local builds retain the current baseline.
+        versionCode = (System.getenv("M_ASISTEN_VERSION_CODE") ?: "64").toInt()
         versionName = "3.1"
     }
 
