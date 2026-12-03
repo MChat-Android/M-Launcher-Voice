@@ -40,7 +40,7 @@ object AppUpdater {
                 }
                 try {
                     check(connection.responseCode in 200..299) {
-                        "Server pembaruan tidak dapat dihubungi (\u0024{connection.responseCode})"
+                        "Server pembaruan tidak dapat dihubungi (" + connection.responseCode + ")"
                     }
                     val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                     val tag = release.optString("tag_name")
@@ -105,14 +105,14 @@ object AppUpdater {
         if (!context.packageManager.canRequestPackageInstalls()) {
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:\u0024{context.packageName}")
+                Uri.parse("package:" + context.packageName)
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(settingsIntent)
             return
         }
         val uri = FileProvider.getUriForFile(
             context,
-            "\u0024{context.packageName}.fileprovider",
+            context.packageName + ".fileprovider",
             apkFile
         )
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
