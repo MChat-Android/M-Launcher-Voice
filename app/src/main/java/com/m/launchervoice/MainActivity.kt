@@ -1756,7 +1756,7 @@ private fun MLauncherHome(
                             updateBusy = true
                             MAsistenInAppUpdater.checkAndInstall(updateContext) { status ->
                                 updateStatus = status
-                                updateBusy = status.startsWith("Memeriksa") || status.startsWith("Mengunduh")
+                                updateBusy = status.startsWith("Memeriksa")
                             }
                         },
                         enabled = !updateBusy,
