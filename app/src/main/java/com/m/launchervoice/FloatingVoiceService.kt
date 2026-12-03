@@ -1507,7 +1507,11 @@ class FloatingVoiceService : Service() {
             text.contains("aplikasi apa saja") ||
             text.contains("tampilkan aplikasi")) &&
             !(text.contains("buka daftar aplikasi terpasang") ||
-              text.contains("buka kelola aplikasi"))
+              text.contains("buka kelola aplikasi") ||
+              text.contains("pengaturan aplikasi terpasang") ||
+              text == "atur aplikasi terpasang" ||
+              text == "pengelolaan aplikasi hp" ||
+              text == "manajemen aplikasi hp")
         ) {
             showAvailableApps()
             return
