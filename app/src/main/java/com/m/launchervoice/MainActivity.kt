@@ -1008,10 +1008,17 @@ class MainActivity : ComponentActivity() {
                                 vipMembershipStatus = "VIP AKTIF"
                                 activateVerifiedVip(true, expiresAt, false)
                             } else {
-                                // Trial otomatis dinonaktifkan: akun tanpa VIP selalu memakai mode Standar.
-                                VipEntitlementCache.clear(this, userUid)
-                                vipMembershipStatus = "PAKET STANDAR"
-                                activateVerifiedVip(false, 0L, false)
+                                // Trial 72 jam adalah hak VIP sementara, bukan paket Standar.
+                                // Periksa dokumen dan ikatan perangkat yang sama seperti saat login.
+                                resolveTrialEntitlement(userUid, false) { trialActive, trialExpiresAt ->
+                                    if (trialActive) {
+                                        vipMembershipStatus = "TRIAL AKTIF"
+                                        activateVerifiedVip(true, trialExpiresAt, false)
+                                    } else {
+                                        vipMembershipStatus = "PAKET STANDAR"
+                                        activateVerifiedVip(false, 0L, false)
+                                    }
+                                }
                             }
                         }
                         .addOnFailureListener { useOfflineEntitlement() }
