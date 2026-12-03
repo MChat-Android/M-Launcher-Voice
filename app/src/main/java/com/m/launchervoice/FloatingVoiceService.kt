@@ -69,6 +69,9 @@ class FloatingVoiceService : Service() {
     private var vipWakeLock: android.os.PowerManager.WakeLock? = null
     private var callAudioMonitorRunnable: Runnable? = null
     private var callAudioSuspended = false
+    private var vipIdleTimeoutRunnable: Runnable? = null
+    private var vipStandbyExpired = false
+    private val vipIdleTimeoutMs = 10 * 60 * 1000L
     private var audioDeviceCallback: AudioDeviceCallback? = null
     private var audioRouteRestartRunnable: Runnable? = null
 
@@ -137,6 +140,37 @@ class FloatingVoiceService : Service() {
         }
     }
 
+    private fun cancelVipIdleTimeout() {
+        vipIdleTimeoutRunnable?.let { handler.removeCallbacks(it) }
+        vipIdleTimeoutRunnable = null
+    }
+
+    private fun resetVipIdleTimeout() {
+        if (!vipMode || !serviceInitialized) return
+        cancelVipIdleTimeout()
+        vipStandbyExpired = false
+        val timeout = Runnable {
+            if (!vipMode || !serviceInitialized) return@Runnable
+            if (callAudioSuspended || isCallAudioActive()) {
+                resetVipIdleTimeout()
+                return@Runnable
+            }
+            try { speechRecognizer?.cancel() } catch (_: Exception) {}
+            try { speechRecognizer?.destroy() } catch (_: Exception) {}
+            speechRecognizer = null
+            listening = false
+            awaitingWakeWord = true
+            vipStandbyExpired = true
+            releaseVipWakeLock()
+            showMessage(
+                "Mode siaga VIP berhenti otomatis setelah 10 menit tanpa perintah. Ketuk widget untuk mengaktifkan kembali.",
+                speak = false
+            )
+        }
+        vipIdleTimeoutRunnable = timeout
+        handler.postDelayed(timeout, vipIdleTimeoutMs)
+    }
+
     private fun startCallAudioMonitoring() {
         if (callAudioMonitorRunnable != null) return
         val monitor = object : Runnable {
@@ -148,6 +182,7 @@ class FloatingVoiceService : Service() {
                 val callActive = isCallAudioActive()
                 if (callActive && !callAudioSuspended) {
                     callAudioSuspended = true
+                    cancelVipIdleTimeout()
                     wakeWordRestartRunnable?.let { handler.removeCallbacks(it) }
                     try { speechRecognizer?.cancel() } catch (_: Exception) {}
                     try { speechRecognizer?.destroy() } catch (_: Exception) {}
@@ -159,6 +194,8 @@ class FloatingVoiceService : Service() {
                     showMessage("Siaga suara dijeda selama panggilan.", speak = false)
                 } else if (!callActive && callAudioSuspended) {
                     callAudioSuspended = false
+                    resetVipIdleTimeout()
+                    acquireVipWakeLock()
                     showMessage("Panggilan berakhir. Siaga Hallo M aktif kembali.", speak = false)
                     resumeVipWakeWordListening(1500L)
                 }
@@ -272,6 +309,7 @@ class FloatingVoiceService : Service() {
         createNotification()
         if (vipMode) {
             acquireVipWakeLock()
+            resetVipIdleTimeout()
             startCallAudioMonitoring()
         } else {
             stopCallAudioMonitoring()
@@ -320,6 +358,8 @@ class FloatingVoiceService : Service() {
     }
 
     private fun stopCurrentMode() {
+        cancelVipIdleTimeout()
+        vipStandbyExpired = false
         unregisterAudioDeviceMonitoring()
         stopCallAudioMonitoring()
         releaseVipWakeLock()
@@ -716,7 +756,8 @@ class FloatingVoiceService : Service() {
 
     private fun handleWidgetTap() {
         if (vipMode) {
-            // Ketukan mengaktifkan kembali standby VIP+ dan mengulang hitung 10 menit.
+            // Ketukan mengaktifkan kembali standby VIP dan memulai ulang hitung 10 menit.
+            resetVipIdleTimeout()
             acquireVipWakeLock()
             // Pulihkan recognizer, termasuk setelah standby otomatis berhenti.
             try { speechRecognizer?.cancel() } catch (_: Exception) {}
@@ -835,6 +876,7 @@ class FloatingVoiceService : Service() {
 
     private fun startVoiceRecognition() {
         if (listening || !serviceInitialized) return
+        if (vipMode && vipStandbyExpired) return
         if (vipMode && (callAudioSuspended || isCallAudioActive())) {
             callAudioSuspended = true
             return
@@ -932,6 +974,7 @@ class FloatingVoiceService : Service() {
 
                         if (wasAwaitingWakeWord) {
                             if (!words.isNullOrBlank() && isWakeWord(words)) {
+                                resetVipIdleTimeout()
                                 awaitingWakeWord = false
                                 showMessage("Hallo M terdeteksi. Mode perintah suara aktif.", speak = false)
                                 speakWakeWordResponse()
@@ -945,6 +988,7 @@ class FloatingVoiceService : Service() {
 
                         awaitingWakeWord = false
                         if (!words.isNullOrBlank()) {
+                            resetVipIdleTimeout()
                             showMessage("Perintah: $words", speak = false)
                             executeCommand(words)
                         } else {
