@@ -64,7 +64,15 @@ object MAsistenInAppUpdater {
                 }
                 val latest = release.optString("tag_name").trim().removePrefix("v").removePrefix("V")
                 if (latest.isBlank()) throw IllegalStateException("Nomor versi pembaruan tidak valid.")
-                if (compareVersions(latest, BuildConfig.VERSION_NAME) <= 0) {
+                val releaseBody = release.optString("body")
+                val releaseCode = Regex("(?im)^Kode versi:\\s*(\\d+)\\s*$")
+                    .find(releaseBody)?.groupValues?.get(1)?.toIntOrNull()
+                val isNewer = if (releaseCode != null) {
+                    releaseCode > BuildConfig.VERSION_CODE
+                } else {
+                    compareVersions(latest, BuildConfig.VERSION_NAME) > 0
+                }
+                if (!isNewer) {
                     onMain(context, onStatus, "M Asisten sudah menggunakan versi terbaru.")
                     return@execute
                 }
@@ -129,6 +137,28 @@ object MAsistenInAppUpdater {
                 installPending(context, requestPermission = false)
             } else if (status == DownloadManager.STATUS_FAILED) {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DOWNLOAD_ID).apply()
+            }
+        }
+    }
+
+    /** Recovers a completed DownloadManager transfer after the app is reopened. */
+    fun resumeCompletedDownload(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_PENDING_URI, null) != null) {
+            installPending(context, requestPermission = false)
+            return
+        }
+        val id = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+        if (id < 0L) return
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) return
+            val index = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val status = if (index >= 0) cursor.getInt(index) else -1
+            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                val uri = manager.getUriForDownloadedFile(id) ?: return
+                prefs.edit().putString(KEY_PENDING_URI, uri.toString()).apply()
+                installPending(context, requestPermission = false)
             }
         }
     }
