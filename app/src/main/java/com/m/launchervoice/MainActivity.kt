@@ -1,0 +1,2555 @@
+package com.m.launchervoice
+
+import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.content.Intent
+import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import java.util.Locale
+
+private val Navy = Color(0xFF07111F)
+private val Panel = Color(0xFF111F32)
+private val Cyan = Color(0xFF35D6E8)
+private val Blue = Color(0xFF397BFF)
+private val Muted = Color(0xFF9DB2C9)
+
+private const val TEST_INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
+
+object MAsistenTrial {
+    const val DURATION_MS = 72L * 60L * 60L * 1000L
+}
+
+// Hak VIP+ yang sudah diverifikasi disimpan agar tetap tersedia tanpa internet.
+// Cache terikat ke UID dan tidak boleh melewati masa berlaku membership.
+object VipEntitlementCache {
+    private const val PREFS = "vip_entitlement_cache"
+    private const val KEY_UID = "uid"
+    private const val KEY_ACTIVE = "active"
+    private const val KEY_ADMIN = "admin"
+    private const val KEY_EXPIRES_AT = "expires_at"
+    private const val KEY_VERIFIED_AT = "verified_at"
+    private const val KEY_VERIFIED_ELAPSED = "verified_elapsed"
+    private const val KEY_VERIFIED_BOOT = "verified_boot"
+    private const val OFFLINE_GRACE_MS = 30L * 24L * 60L * 60L * 1000L
+
+    private fun currentBootCount(context: android.content.Context): Int {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return -1
+        return try {
+            android.provider.Settings.Global.getInt(
+                context.contentResolver,
+                android.provider.Settings.Global.BOOT_COUNT,
+                -1
+            )
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    fun save(
+        context: android.content.Context,
+        uid: String,
+        active: Boolean,
+        expiresAt: Long = 0L,
+        admin: Boolean = false
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val previousUid = prefs.getString(KEY_UID, null)
+        val previousState = prefs.getString("last_notified_state", null)
+        if (previousUid == uid && previousState == "INACTIVE" && active) {
+            MAsistenNotifications.post(
+                context,
+                4201,
+                "VIP berhasil diaktifkan",
+                "Paket VIP Anda sudah aktif. Selamat menggunakan fitur VIP M Asisten."
+            )
+        }
+        prefs.edit()
+            .putString(KEY_UID, uid)
+            .putBoolean(KEY_ACTIVE, active)
+            .putBoolean(KEY_ADMIN, admin)
+            .putLong(KEY_EXPIRES_AT, expiresAt)
+            .putLong(KEY_VERIFIED_AT, System.currentTimeMillis())
+            .putLong(KEY_VERIFIED_ELAPSED, android.os.SystemClock.elapsedRealtime())
+            .putInt(KEY_VERIFIED_BOOT, currentBootCount(context))
+            .putString("last_notified_state", if (active) "ACTIVE" else "INACTIVE")
+            .apply()
+        if (active && !admin && expiresAt > 0L) {
+            VipNotificationScheduler.schedule(context, uid, expiresAt)
+        } else {
+            VipNotificationScheduler.cancel(context)
+        }
+    }
+
+    fun clear(context: android.content.Context, uid: String? = null) {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        if (uid == null || prefs.getString(KEY_UID, null) == uid) {
+            val wasActive = prefs.getBoolean(KEY_ACTIVE, false)
+            prefs.edit().clear().putString("last_notified_state", "INACTIVE").apply()
+            VipNotificationScheduler.cancel(context)
+            if (wasActive) {
+                MAsistenNotifications.post(
+                    context,
+                    4202,
+                    "Masa VIP telah berakhir",
+                    "Akses VIP tidak lagi aktif. Anda dapat memeriksa atau memperpanjang paket di M Asisten."
+                )
+            }
+        }
+    }
+
+    fun isActive(context: android.content.Context, uid: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_UID, null) != uid || !prefs.getBoolean(KEY_ACTIVE, false)) {
+            return false
+        }
+        // Cache offline hanya berlaku pada boot yang sama. Setelah restart,
+        // pengguna wajib tersambung ke Firebase untuk verifikasi ulang.
+        val bootCount = currentBootCount(context)
+        val verifiedBoot = prefs.getInt(KEY_VERIFIED_BOOT, -1)
+        val verifiedElapsed = prefs.getLong(KEY_VERIFIED_ELAPSED, 0L)
+        val elapsedNow = android.os.SystemClock.elapsedRealtime()
+        // Android sebelum API 24 tidak menyediakan BOOT_COUNT yang dapat dibaca.
+        // Pada perangkat tersebut, elapsedRealtime tetap dipakai untuk mendeteksi
+        // restart karena nilainya kembali ke awal setelah perangkat dinyalakan ulang.
+        if (verifiedElapsed <= 0L || elapsedNow < verifiedElapsed ||
+            (bootCount >= 0 && verifiedBoot >= 0 && bootCount != verifiedBoot)) {
+            return false
+        }
+
+        val elapsedSinceVerification = elapsedNow - verifiedElapsed
+        val verifiedAt = prefs.getLong(KEY_VERIFIED_AT, 0L)
+        val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
+        val cacheLimit = if (expiresAt > 0L) expiresAt else verifiedAt + OFFLINE_GRACE_MS
+        return verifiedAt > 0L &&
+            elapsedSinceVerification <= OFFLINE_GRACE_MS &&
+            (expiresAt <= 0L || System.currentTimeMillis() < cacheLimit)
+    }
+
+    fun isAdmin(context: android.content.Context, uid: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        return prefs.getString(KEY_UID, null) == uid &&
+            prefs.getBoolean(KEY_ADMIN, false) && isActive(context, uid)
+    }
+
+    fun expiry(context: android.content.Context, uid: String): Long {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        return if (prefs.getString(KEY_UID, null) == uid) prefs.getLong(KEY_EXPIRES_AT, 0L) else 0L
+    }
+}
+
+object MAsistenNotifications {
+    const val UPDATE_CHANNEL = "m_asisten_updates"
+    const val SERVICE_CHANNEL = "m_asisten_service"
+
+    fun createChannels(context: android.content.Context) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(
+                UPDATE_CHANNEL,
+                "Pemberitahuan M Asisten",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Informasi paket VIP, pembayaran, dan pengingat masa berlaku"
+            }
+        )
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(
+                SERVICE_CHANNEL,
+                "Layanan widget M Asisten",
+                android.app.NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Status layanan widget mikrofon yang sedang berjalan"
+                setShowBadge(false)
+            }
+        )
+    }
+
+    fun post(context: android.content.Context, id: Int, title: String, body: String) {
+        createChannels(context)
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            if (android.os.Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0
+        val pending = android.app.PendingIntent.getActivity(context, id, openApp, pendingFlags)
+        val notification = android.app.Notification.Builder(context, UPDATE_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(body))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(id, notification)
+    }
+}
+
+object VipNotificationScheduler {
+    private const val PREFS = "vip_entitlement_cache"
+    private const val KEY_UID = "uid"
+    private const val KEY_EXPIRES_AT = "expires_at"
+    private const val DAY_MS = 24L * 60L * 60L * 1000L
+    private val requestCodes = intArrayOf(4100, 4101, 4102)
+
+    fun schedule(context: android.content.Context, uid: String, expiresAt: Long) {
+        cancel(context)
+        if (expiresAt <= System.currentTimeMillis()) return
+        val alarms = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        val moments = longArrayOf(expiresAt - 3L * DAY_MS, expiresAt - DAY_MS, expiresAt)
+        val titles = arrayOf("VIP akan berakhir", "VIP berakhir besok", "Masa VIP berakhir")
+        val messages = arrayOf(
+            "Masa VIP Anda tersisa sekitar 3 hari.",
+            "Masa VIP Anda akan berakhir dalam sekitar 24 jam.",
+            "Masa VIP Anda telah mencapai tanggal berakhir. Periksa status paket di M Asisten."
+        )
+        for (i in moments.indices) {
+            if (moments[i] <= System.currentTimeMillis()) continue
+            val alarmIntent = Intent(context, VipNotificationReceiver::class.java).apply {
+                action = "com.m.launchervoice.VIP_EXPIRY_$i"
+                putExtra("uid", uid)
+                putExtra("expiresAt", expiresAt)
+                putExtra("title", titles[i])
+                putExtra("message", messages[i])
+            }
+            val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                if (android.os.Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0
+            val pending = android.app.PendingIntent.getBroadcast(context, requestCodes[i], alarmIntent, flags)
+            alarms.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, moments[i], pending)
+        }
+    }
+
+    fun cancel(context: android.content.Context) {
+        val alarms = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        for (i in requestCodes.indices) {
+            val alarmIntent = Intent(context, VipNotificationReceiver::class.java).apply {
+                action = "com.m.launchervoice.VIP_EXPIRY_$i"
+            }
+            val flags = android.app.PendingIntent.FLAG_NO_CREATE or
+                if (android.os.Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0
+            val pending = android.app.PendingIntent.getBroadcast(context, requestCodes[i], alarmIntent, flags)
+            if (pending != null) {
+                alarms.cancel(pending)
+                pending.cancel()
+            }
+        }
+    }
+
+    fun restoreAfterBoot(context: android.content.Context) {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val uid = prefs.getString(KEY_UID, null) ?: return
+        if (!prefs.getBoolean("active", false)) return
+        val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
+        if (expiresAt > System.currentTimeMillis()) schedule(context, uid, expiresAt)
+    }
+}
+
+class VipNotificationReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+        val uid = intent.getStringExtra("uid") ?: return
+        val expiresAt = intent.getLongExtra("expiresAt", 0L)
+        val prefs = context.getSharedPreferences("vip_entitlement_cache", android.content.Context.MODE_PRIVATE)
+        if (prefs.getString("uid", null) != uid ||
+            !prefs.getBoolean("active", false) ||
+            prefs.getLong("expires_at", 0L) != expiresAt
+        ) return
+        val title = intent.getStringExtra("title") ?: "Informasi VIP"
+        val message = intent.getStringExtra("message") ?: "Periksa status VIP Anda di M Asisten."
+        val notificationId = when {
+            title.contains("akan berakhir") -> 4103
+            title.contains("besok") -> 4104
+            else -> 4105
+        }
+        MAsistenNotifications.post(context, notificationId, title, message)
+    }
+}
+
+class VipNotificationBootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+        if (intent.action == android.content.Intent.ACTION_BOOT_COMPLETED) {
+            VipNotificationScheduler.restoreAfterBoot(context)
+        }
+    }
+}
+
+class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMessagingService() {
+    private fun signOutPending(): Boolean =
+        getSharedPreferences("m_asisten_admin_push", android.content.Context.MODE_PRIVATE)
+            .getBoolean("signout_pending", false)
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        if (signOutPending()) return
+        val user = FirebaseAuth.getInstance().currentUser ?: return
+        user.getIdToken(true).addOnSuccessListener { result ->
+            if (result.claims["admin"] == true &&
+                FirebaseAuth.getInstance().currentUser?.uid == user.uid &&
+                !signOutPending()
+            ) {
+                saveAdminToken(user.uid, token)
+            }
+        }
+    }
+
+    override fun onMessageReceived(message: com.google.firebase.messaging.RemoteMessage) {
+        super.onMessageReceived(message)
+        if (signOutPending()) return
+        val user = FirebaseAuth.getInstance().currentUser ?: return
+        user.getIdToken(true).addOnSuccessListener { result ->
+            if (result.claims["admin"] != true ||
+                FirebaseAuth.getInstance().currentUser?.uid != user.uid ||
+                signOutPending()
+            ) return@addOnSuccessListener
+
+            val title = message.data["title"] ?: "M Asisten • Admin"
+            val body = message.data["body"] ?: "Ada aktivitas baru di M Asisten."
+            val eventId = message.data["eventId"].orEmpty()
+            val notificationId = if (eventId.isNotBlank()) {
+                (eventId.hashCode() and 0x7fffffff).coerceAtLeast(1)
+            } else {
+                (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+            }
+            MAsistenNotifications.post(this, notificationId, title, body)
+        }
+    }
+
+    private fun saveAdminToken(uid: String, token: String) {
+        val data = hashMapOf<String, Any>(
+            "uid" to uid,
+            "token" to token,
+            "platform" to "android",
+            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        )
+        FirebaseFirestore.getInstance()
+            .collection("admin_devices")
+            .document(uid)
+            .set(data, SetOptions.merge())
+    }
+}
+
+private fun saveAdminToken(uid: String, token: String) {
+    val data = hashMapOf<String, Any>(
+        "uid" to uid,
+        "token" to token,
+        "platform" to "android",
+        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+    )
+    FirebaseFirestore.getInstance()
+        .collection("admin_devices")
+        .document(uid)
+        .set(data, SetOptions.merge())
+}
+
+class MainActivity : ComponentActivity() {
+
+    private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
+    private var isAuthenticated by mutableStateOf(false)
+    private var isGoogleSignInLoading by mutableStateOf(false)
+    private var googleAccountName by mutableStateOf("")
+    private var googleAccountEmail by mutableStateOf("")
+    private var vipMembershipStatus by mutableStateOf("BELUM AKTIF")
+    private var isAdminAccount by mutableStateOf(false)
+    private var interstitialAd: InterstitialAd? = null
+    private var isAdLoading = false
+    private var standardActivationPending = false
+    private var standardWidgetStarter: (() -> Unit)? = null
+
+    private val voiceMessageReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            message = intent?.getStringExtra("message").orEmpty().ifBlank { message }
+        }
+    }
+
+    private val googleSignInLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            try {
+                val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)
+                val token = account.idToken
+                if (token.isNullOrBlank()) {
+                    message = "Token Google tidak tersedia. Periksa konfigurasi OAuth Firebase."
+                } else {
+                    FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                        .addOnSuccessListener { authResult ->
+                            val user = authResult.user
+                            if (user == null) {
+                                isGoogleSignInLoading = false
+                                message = "Login Google gagal membaca akun."
+                            } else {
+                                isAuthenticated = true
+                                isGoogleSignInLoading = false
+                                refreshAdminClaim(user)
+                                googleAccountName = user.displayName ?: account.displayName ?: "Pengguna M Asisten"
+                                googleAccountEmail = user.email ?: account.email.orEmpty()
+                                val memberRef = FirebaseFirestore.getInstance().collection("vip_members").document(user.uid)
+                                memberRef.get()
+                                    .addOnSuccessListener { existing ->
+                                        val profileData = hashMapOf<String, Any>(
+                                            "uid" to user.uid, "email" to googleAccountEmail,
+                                            "displayName" to googleAccountName, "provider" to "google",
+                                            "lastLoginAt" to FieldValue.serverTimestamp(),
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        )
+                                        if (existing.exists()) {
+                                            memberRef.update(profileData as Map<String, Any>)
+                                                .addOnSuccessListener {
+                                                    message = "Akun Google berhasil terhubung."
+                                                    loadVipMembership(user.uid)
+                                                }
+                                                .addOnFailureListener { err -> message = "Pembaruan akun gagal: " + err.localizedMessage }
+                                        } else {
+                                            // Status keanggotaan hanya boleh ditetapkan oleh server.
+                                            // Dokumen awal hanya berisi profil Google yang diizinkan Firestore Rules.
+                                            memberRef.set(profileData)
+                                                .addOnSuccessListener {
+                                                    message = "Akun Google berhasil terhubung."
+                                                    loadVipMembership(user.uid)
+                                                }
+                                                .addOnFailureListener { err -> message = "Pembuatan profil VIP gagal: " + err.localizedMessage }
+                                        }
+                                    }
+                                    .addOnFailureListener { err -> message = "Sinkronisasi VIP gagal: " + err.localizedMessage }
+                            }
+                        }
+                        .addOnFailureListener { err ->
+                            isGoogleSignInLoading = false
+                            message = "Login Firebase gagal: " + err.localizedMessage
+                        }
+                }
+            } catch (err: ApiException) {
+                isGoogleSignInLoading = false
+                message = "Login Google gagal (kode " + err.statusCode + ")."
+            } catch (err: Exception) {
+                isGoogleSignInLoading = false
+                message = "Gagal memproses akun Google: " + err.localizedMessage
+            }
+        } else {
+            isGoogleSignInLoading = false
+            message = "Login Google dibatalkan."
+        }
+    }
+
+    private fun startGoogleSignIn() {
+        if (isGoogleSignInLoading) return
+        val id = resources.getIdentifier("default_web_client_id", "string", packageName)
+        if (id == 0) {
+            isGoogleSignInLoading = false
+            message = "OAuth Google belum dikonfigurasi di Firebase."
+            return
+        }
+        val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail().requestIdToken(getString(id)).build()
+        try {
+            googleSignInLauncher.launch(GoogleSignIn.getClient(this, options).signInIntent)
+        } catch (err: Exception) {
+            isGoogleSignInLoading = false
+            message = "Tidak dapat membuka login Google: " + err.localizedMessage
+        }
+    }
+
+    private fun refreshAdminClaim(user: com.google.firebase.auth.FirebaseUser) {
+        user.getIdToken(true)
+            .addOnSuccessListener { token ->
+                isAdminAccount = token.claims["admin"] == true
+                if (isAdminAccount) {
+                    VipEntitlementCache.save(this, user.uid, true, 0L, true)
+                    vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                    ensureAdminPushPermission(user)
+                }
+            }
+            .addOnFailureListener { isAdminAccount = false }
+    }
+
+    private fun ensureAdminPushPermission(user: com.google.firebase.auth.FirebaseUser) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                message = "Izinkan notifikasi agar pemberitahuan admin M Asisten dapat diterima."
+            }
+            adminNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            registerAdminPushToken(user)
+        }
+    }
+
+    private fun registerAdminPushToken(user: com.google.firebase.auth.FirebaseUser) {
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                user.getIdToken(true).addOnSuccessListener { result ->
+                    if (result.claims["admin"] == true && FirebaseAuth.getInstance().currentUser?.uid == user.uid) {
+                        getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+                            .edit().putBoolean("signout_pending", false).apply()
+                        val data = hashMapOf<String, Any>(
+                            "uid" to user.uid,
+                            "token" to token,
+                            "platform" to "android",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        FirebaseFirestore.getInstance()
+                            .collection("admin_devices")
+                            .document(user.uid)
+                            .set(data, SetOptions.merge())
+                    }
+                }
+            }
+    }
+
+    private fun loadVipMembership(uid: String) {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null || user.uid != uid) {
+            vipMembershipStatus = "BELUM AKTIF"
+            isAdminAccount = false
+            return
+        }
+
+        user.getIdToken(true)
+            .addOnSuccessListener { token ->
+                val admin = token.claims["admin"] == true
+                isAdminAccount = admin
+                if (admin) {
+                    // Hak VIP+ admin berasal dari Custom Claims, tidak dari dokumen pembayaran.
+                    VipEntitlementCache.save(this, uid, true, 0L, true)
+                    vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                } else {
+                    loadRegularVipMembership(uid)
+                }
+            }
+            .addOnFailureListener {
+                isAdminAccount = false
+                loadRegularVipMembership(uid)
+            }
+    }
+
+    private fun loadRegularVipMembership(uid: String) {
+        FirebaseFirestore.getInstance().collection("vip_members").document(uid)
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { snap ->
+                val status = snap.getString("membershipStatus") ?: "FREE"
+                val expiresAt = snap.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                val active = status == "ACTIVE" &&
+                    (expiresAt == 0L || expiresAt > System.currentTimeMillis())
+                VipEntitlementCache.save(this, uid, active, expiresAt, false)
+                if (active) {
+                    vipMembershipStatus = "VIP+ AKTIF"
+                } else {
+                    resolveTrialEntitlement(uid, false) { trialActive, _ ->
+                        vipMembershipStatus = if (trialActive) "TRIAL AKTIF" else "PAKET STANDAR"
+                    }
+                }
+            }
+            .addOnFailureListener {
+                val cached = VipEntitlementCache.isActive(this, uid)
+                vipMembershipStatus = if (cached) "VIP+ AKTIF • OFFLINE" else "PAKET STANDAR"
+            }
+    }
+
+    private fun currentTrialDeviceId(): String {
+        return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+            .orEmpty()
+            .takeIf { it.matches(Regex("^[A-Za-z0-9_-]{16,64}$")) }
+            .orEmpty()
+    }
+
+    private fun resolveTrialEntitlement(
+        uid: String,
+        startIfMissing: Boolean,
+        callback: (Boolean, Long) -> Unit
+    ) {
+        val deviceId = currentTrialDeviceId()
+        if (deviceId.isBlank()) {
+            callback(false, 0L)
+            return
+        }
+
+        val db = FirebaseFirestore.getInstance()
+        val trialRef = db.collection("trial_entitlements").document(uid)
+
+        fun deliver(snapshot: com.google.firebase.firestore.DocumentSnapshot) {
+            val storedDeviceId = snapshot.getString("deviceId").orEmpty()
+            val startedAt = snapshot.getTimestamp("startedAt")?.toDate()?.time ?: 0L
+            val expiresAt = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
+            val active = snapshot.exists() &&
+                storedDeviceId == deviceId &&
+                expiresAt > System.currentTimeMillis()
+            callback(active, expiresAt)
+        }
+
+        trialRef.get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { existing ->
+                if (existing.exists()) {
+                    deliver(existing)
+                } else if (!startIfMissing) {
+                    callback(false, 0L)
+                } else {
+                    val deviceRef = db.collection("trial_devices").document(deviceId)
+                    deviceRef.get(com.google.firebase.firestore.Source.SERVER)
+                        .addOnSuccessListener { device ->
+                            if (device.exists()) {
+                                callback(false, 0L)
+                            } else {
+                                val batch = db.batch()
+                                batch.set(deviceRef, mapOf(
+                                    "deviceId" to deviceId,
+                                    "startedAt" to FieldValue.serverTimestamp()
+                                ))
+                                batch.set(trialRef, mapOf(
+                                    "uid" to uid,
+                                    "deviceId" to deviceId,
+                                    "startedAt" to FieldValue.serverTimestamp()
+                                ))
+                                batch.commit()
+                                    .addOnSuccessListener {
+                                        trialRef.get(com.google.firebase.firestore.Source.SERVER)
+                                            .addOnSuccessListener { created -> deliver(created) }
+                                            .addOnFailureListener { callback(false, 0L) }
+                                    }
+                                    .addOnFailureListener {
+                                        // A competing account/device claim wins; never restart the trial.
+                                        trialRef.get(com.google.firebase.firestore.Source.SERVER)
+                                            .addOnSuccessListener { raced -> deliver(raced) }
+                                            .addOnFailureListener { callback(false, 0L) }
+                                    }
+                            }
+                        }
+                        .addOnFailureListener { callback(false, 0L) }
+                }
+            }
+            .addOnFailureListener { callback(false, 0L) }
+    }
+
+    private val permissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { grants ->
+            if (grants[Manifest.permission.RECORD_AUDIO] == false ||
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) {
+                message = "Izin mikrofon diperlukan untuk menjalankan widget Standar maupun VIP."
+            } else {
+                continueSetup()
+            }
+        }
+
+    private val adminNotificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val user = FirebaseAuth.getInstance().currentUser
+            if (granted && user != null && isAdminAccount) {
+                registerAdminPushToken(user)
+            }
+        }
+
+    private val overlayLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) {
+            if (Settings.canDrawOverlays(this)) {
+                startFloatingService()
+            } else {
+                message = "Izin tampil di atas aplikasi belum diberikan"
+            }
+        }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = android.content.IntentFilter("com.m.launchervoice.VOICE_MESSAGE")
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(
+                voiceMessageReceiver,
+                filter,
+                android.content.Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voiceMessageReceiver, filter)
+        }
+        message = getSharedPreferences("m_voice_status", MODE_PRIVATE)
+            .getString("latest_message", message) ?: message
+    }
+
+    override fun onStop() {
+        try {
+            unregisterReceiver(voiceMessageReceiver)
+        } catch (_: Exception) {}
+        super.onStop()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        MAsistenNotifications.createChannels(this)
+        MobileAds.initialize(this) {
+            runOnUiThread { loadStandardInterstitial() }
+        }
+
+        FirebaseAuth.getInstance().currentUser?.let { user ->
+            isAuthenticated = true
+            googleAccountName = user.displayName ?: "Pengguna M Asisten"
+            googleAccountEmail = user.email.orEmpty()
+            refreshAdminClaim(user)
+            loadVipMembership(user.uid)
+        }
+
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Cyan,
+                    background = Navy,
+                    surface = Panel,
+                    onPrimary = Navy,
+                    onBackground = Color.White,
+                    onSurface = Color.White
+                )
+            ) {
+                if (isAuthenticated && FirebaseAuth.getInstance().currentUser != null) {
+                    MLauncherHome(
+                        message = message,
+                        onActivate = { beginSetup() },
+                        googleAccountName = googleAccountName,
+                        googleAccountEmail = googleAccountEmail,
+                        vipMembershipStatus = vipMembershipStatus,
+                        isAdminAccount = isAdminAccount,
+                        onGoogleSignIn = { startGoogleSignIn() },
+                        onLogout = { signOutAccount() }
+                    )
+                } else {
+                    MAsistenLoginScreen(
+                        message = message,
+                        isLoading = isGoogleSignInLoading,
+                        onGoogleSignIn = { startGoogleSignIn() }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadStandardInterstitial() {
+        if (isAdLoading || interstitialAd != null || isFinishing) return
+        isAdLoading = true
+        InterstitialAd.load(
+            this,
+            TEST_INTERSTITIAL_AD_UNIT_ID,
+            AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    isAdLoading = false
+                    interstitialAd = ad
+                    if (standardActivationPending) showLoadedStandardInterstitial()
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    isAdLoading = false
+                    interstitialAd = null
+                    if (standardActivationPending) completeStandardActivation()
+                }
+            }
+        )
+    }
+
+    private fun showStandardAdThen(activateWidget: () -> Unit) {
+        if (standardActivationPending) return
+        standardActivationPending = true
+        standardWidgetStarter = activateWidget
+        message = "Menyiapkan iklan sebelum widget diaktifkan..."
+        if (interstitialAd != null) {
+            showLoadedStandardInterstitial()
+        } else if (!isAdLoading) {
+            loadStandardInterstitial()
+        }
+    }
+
+    private fun showLoadedStandardInterstitial() {
+        val ad = interstitialAd
+        if (ad == null) {
+            if (!isAdLoading) loadStandardInterstitial()
+            return
+        }
+        interstitialAd = null
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() {
+                completeStandardActivation()
+                loadStandardInterstitial()
+            }
+
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                completeStandardActivation()
+                loadStandardInterstitial()
+            }
+        }
+        try {
+            ad.show(this)
+        } catch (_: Exception) {
+            completeStandardActivation()
+            loadStandardInterstitial()
+        }
+    }
+
+    private fun completeStandardActivation() {
+        if (!standardActivationPending) return
+        standardActivationPending = false
+        val startWidget = standardWidgetStarter
+        standardWidgetStarter = null
+        startWidget?.invoke()
+    }
+
+    private fun startWidgetService(mode: String) {
+        try {
+            val intent = Intent(this, FloatingVoiceService::class.java)
+                .putExtra(FloatingVoiceService.EXTRA_MODE, mode)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            message = if (mode == FloatingVoiceService.MODE_VIP) {
+                "Widget VIP aktif. M Asisten siap menunggu panggilan Hallo M."
+            } else {
+                "Widget Standar aktif. Ketuk lalu ucapkan perintah untuk aplikasi bawaan."
+            }
+        } catch (e: Exception) {
+            message = "Tidak dapat mengaktifkan widget: ${e.message}"
+        }
+    }
+
+    private fun signOutAccount() {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        val pushPrefs = getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+        val finishLogout = {
+            stopService(Intent(this, FloatingVoiceService::class.java))
+            isAuthenticated = false
+            isGoogleSignInLoading = false
+            FirebaseAuth.getInstance().signOut()
+            val webClientId = resources.getIdentifier("default_web_client_id", "string", packageName)
+            val optionsBuilder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail()
+            if (webClientId != 0) optionsBuilder.requestIdToken(getString(webClientId))
+            GoogleSignIn.getClient(this, optionsBuilder.build()).signOut()
+            googleAccountName = ""
+            googleAccountEmail = ""
+            vipMembershipStatus = "BELUM AKTIF"
+            isAdminAccount = false
+            message = "Akun berhasil keluar. Silakan masuk dengan akun lain."
+        }
+
+        if (currentUser != null && isAdminAccount) {
+            pushPrefs.edit().putBoolean("signout_pending", true).apply()
+            FirebaseFirestore.getInstance().collection("admin_devices")
+                .document(currentUser.uid).delete()
+                .addOnSuccessListener {
+                    FirebaseMessaging.getInstance().deleteToken()
+                        .addOnCompleteListener { finishLogout() }
+                }
+                .addOnFailureListener {
+                    pushPrefs.edit().putBoolean("signout_pending", false).apply()
+                    message = "Pendaftaran notifikasi admin gagal dihapus. Akun belum dikeluarkan. Periksa koneksi lalu coba lagi."
+                }
+        } else {
+            finishLogout()
+        }
+    }
+
+    private fun beginSetup() {
+        // Kedua paket memakai mikrofon setelah widget diketuk.
+        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        val missing = permissions.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+
+        if (missing.isNotEmpty()) {
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            continueSetup()
+        }
+    }
+
+    private fun continueSetup() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            message = "Izinkan akses mikrofon untuk mengaktifkan widget."
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            message = "Izinkan M Asisten tampil di atas aplikasi lain"
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            overlayLauncher.launch(intent)
+        } else {
+            startFloatingService()
+        }
+    }
+
+    private fun startFloatingService() {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            showStandardAdThen {
+                startWidgetService(FloatingVoiceService.MODE_STANDARD)
+            }
+            return
+        }
+        val userUid = user.uid
+
+        fun launchWidget(mode: String) {
+            if (mode == FloatingVoiceService.MODE_STANDARD) {
+                showStandardAdThen { startWidgetService(mode) }
+            } else {
+                startWidgetService(mode)
+            }
+        }
+
+        fun activateVerifiedVip(
+            isVip: Boolean,
+            expiresAt: Long = 0L,
+            admin: Boolean = false,
+            fromOfflineCache: Boolean = false
+        ) {
+            if (isVip && !fromOfflineCache) {
+                VipEntitlementCache.save(this, userUid, true, expiresAt, admin)
+            } else if (!isVip) {
+                VipEntitlementCache.clear(this, userUid)
+            }
+            if (isVip &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) {
+                message = "VIP aktif. Izinkan mikrofon untuk memakai asisten suara."
+                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                return
+            }
+            launchWidget(if (isVip) FloatingVoiceService.MODE_VIP else FloatingVoiceService.MODE_STANDARD)
+        }
+
+        fun useOfflineEntitlement() {
+            val cached = VipEntitlementCache.isActive(this, userUid)
+            activateVerifiedVip(
+                cached,
+                VipEntitlementCache.expiry(this, userUid),
+                VipEntitlementCache.isAdmin(this, userUid),
+                fromOfflineCache = true
+            )
+        }
+
+        user.getIdToken(true)
+            .addOnSuccessListener { token ->
+                val admin = token.claims["admin"] == true
+                isAdminAccount = admin
+                if (admin) {
+                    vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                    activateVerifiedVip(true, 0L, true)
+                } else {
+                    FirebaseFirestore.getInstance()
+                        .collection("vip_members")
+                        .document(userUid)
+                        .get(com.google.firebase.firestore.Source.SERVER)
+                        .addOnSuccessListener { member ->
+                            val expiresAt = member.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                            val active = member.getString("membershipStatus") == "ACTIVE" &&
+                                (expiresAt == 0L || expiresAt > System.currentTimeMillis())
+                            if (active) {
+                                vipMembershipStatus = "VIP+ AKTIF"
+                                activateVerifiedVip(true, expiresAt, false)
+                            } else {
+                                VipEntitlementCache.clear(this, userUid)
+                                resolveTrialEntitlement(userUid, true) { trialActive, _ ->
+                                    if (trialActive) {
+                                        vipMembershipStatus = "TRIAL AKTIF"
+                                        showStandardAdThen {
+                                            startWidgetService(FloatingVoiceService.MODE_VIP)
+                                        }
+                                    } else {
+                                        vipMembershipStatus = "PAKET STANDAR"
+                                        activateVerifiedVip(false, 0L, false)
+                                    }
+                                }
+                            }
+                        }
+                        .addOnFailureListener { useOfflineEntitlement() }
+                }
+            }
+            .addOnFailureListener { useOfflineEntitlement() }
+    }
+}
+
+private fun mAsistenUiText(id: String, english: Boolean): String {
+    if (!english) return id
+    return mapOf(
+        "Asisten suara pintar Anda" to "Your smart voice assistant",
+        "Selamat Datang" to "Welcome",
+        "Masuk dengan akun Google untuk melanjutkan ke beranda M Asisten." to "Sign in with your Google account to continue to the M Asisten home screen.",
+        "Menghubungkan akun..." to "Connecting account...",
+        "Masuk dengan Google" to "Continue with Google",
+        "Dengan masuk, Anda dapat menggunakan paket Standar dan mengelola keanggotaan VIP." to "Sign in to use the Standard plan and manage your VIP membership.",
+        "Ketentuan Layanan  •  Kebijakan Privasi" to "Terms of Service  •  Privacy Policy",
+        "DIBUAT DI INDONESIA" to "MADE IN INDONESIA",
+        "Semua jadi lebih mudah." to "Everything made easier.",
+        "Kendalikan ponselmu cukup dengan suara." to "Control your phone with just your voice.",
+        "MULAI GUNAKAN ASISTEN" to "START USING ASSISTANT",
+        "🎙   AKTIFKAN WIDGET" to "🎙   ACTIVATE WIDGET",
+        "TINGKATKAN KE VIP" to "UPGRADE TO VIP",
+        "Buka semua aplikasi dengan perintah suara" to "Open all apps with voice commands",
+        "Mulai Rp15.000 / 7 hari" to "Starting at Rp15,000 / 7 days",
+        "LIHAT PAKET VIP" to "VIEW VIP PLANS",
+        "PAKET APLIKASI STANDAR" to "STANDARD APP PACKAGE",
+        "Perintah suara untuk fitur dan aplikasi bawaan ponsel:" to "Voice commands for built-in phone features and apps:",
+        "Telepon dan kontak" to "Phone and contacts",
+        "Pesan dan SMS" to "Messages and SMS",
+        "Kamera dan perekam video" to "Camera and video recorder",
+        "Galeri dan foto" to "Gallery and photos",
+        "Peramban internet" to "Internet browser",
+        "Peta dan navigasi" to "Maps and navigation",
+        "Kalender dan alarm" to "Calendar and alarms",
+        "Senter dan lampu kilat" to "Flashlight and torch",
+        "Wi-Fi, Bluetooth, dan hotspot" to "Wi-Fi, Bluetooth, and hotspot",
+        "Volume, kecerahan, dan pengaturan ponsel" to "Volume, brightness, and phone settings",
+        "Paket Standar berfokus pada aplikasi bawaan dan kendali dasar ponsel." to "The Standard plan focuses on built-in apps and basic phone controls.",
+        "PAKET APLIKASI VIP" to "VIP APP PACKAGE",
+        "Dapat membuka semua aplikasi terpasang yang memiliki ikon aplikasi dan dapat dijalankan Android." to "Can open installed apps that have an app icon and can be launched by Android.",
+        "Contoh aplikasi:" to "Example apps:",
+        "WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, dan aplikasi lain yang tersedia di ponsel." to "WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, and other apps available on your phone.",
+        "KEBIJAKAN & PRIVASI" to "POLICY & PRIVACY",
+        "PANEL ADMIN VIP" to "VIP ADMIN PANEL",
+        "Cocokkan pembayaran dengan mutasi SeaBank secara manual sebelum verifikasi." to "Manually match the payment with the SeaBank transaction record before approval.",
+        "SIMULASI MASA AKTIF VIP" to "VIP MEMBERSHIP PERIOD SIMULATION",
+        "Uji hitungan 3 paket secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun." to "Test the duration calculations for 3 plans locally. This does not create a transaction, change Firestore, or activate an account.",
+        "UJI HITUNG SEMUA PAKET" to "TEST ALL PLAN CALCULATIONS",
+        "VERIFIKASI" to "APPROVE",
+        "TOLAK" to "REJECT",
+        "SIMULASI AKTIFKAN VIP 7 HARI (BUKAN PEMBAYARAN)" to "SIMULATE 7-DAY VIP ACTIVATION (NOT A PAYMENT)",
+        "STATUS KEANGGOTAAN" to "MEMBERSHIP STATUS",
+        "G   LANJUTKAN DENGAN GOOGLE" to "G   CONTINUE WITH GOOGLE",
+        "KELUAR AKUN" to "SIGN OUT",
+        "KEUNTUNGAN VIP" to "VIP BENEFITS",
+        "PILIHAN PAKET" to "PLAN OPTIONS",
+        "PEMBAYARAN TRANSFER BANK" to "BANK TRANSFER PAYMENT",
+        "Nomor rekening" to "Account number",
+        "Nama penerima: M Asisten" to "Recipient name: M Asisten",
+        "Nama pemilik rekening terdaftar: Muhamad Soleh" to "Registered account holder: Muhamad Soleh",
+        "BUKTI PEMBAYARAN" to "PAYMENT PROOF",
+        "Siapkan bukti transfer yang jelas. Fitur lampiran langsung belum tersedia, jadi kirimkan foto atau PDF bukti transfer ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi." to "Prepare a clear transfer receipt. Direct attachments are not yet supported in the app, so email a photo or PDF of the receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
+        "INFORMASI AKTIVASI VIP" to "VIP ACTIVATION INFORMATION",
+        "Setelah bukti pembayaran dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa pembayaran Anda. Jika bukti dan pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah hasil pemeriksaan admin menyatakan pembayaran valid. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com." to "After emailing your payment receipt to the official address and submitting the payment confirmation in the app, the admin will review your payment. If the receipt and payment are confirmed valid, VIP+ will be activated within a maximum of 24 hours after the admin confirms the payment is valid. If it is not active after that period, contact m.suara.pintar@gmail.com.",
+        "Nama pengirim sesuai rekening" to "Sender name as shown on bank account",
+        "Nomor referensi transfer (opsional)" to "Transfer reference number (optional)",
+        "KIRIM KONFIRMASI TRANSFER" to "SUBMIT TRANSFER CONFIRMATION",
+        "TUTUP" to "CLOSE",
+        "KEBIJAKAN PRIVASI M ASISTEN" to "M ASISTEN PRIVACY POLICY",
+        "Ketuk setiap bagian untuk membaca penjelasan lengkap mengenai data, izin, akun, dan layanan yang digunakan M Asisten." to "Tap each section to read details about the data, permissions, accounts, and services used by M Asisten"
+    )[id] ?: id
+}
+
+@Composable
+private fun MAsistenLoginScreen(
+    message: String,
+    isLoading: Boolean,
+    onGoogleSignIn: () -> Unit
+) {
+    val isEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF030914), Color(0xFF0A1B30), Color(0xFF07111F))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        val compact = maxHeight < 650.dp
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 480.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = if (compact) 20.dp else 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.launcher_home),
+                contentDescription = "Logo M Asisten",
+                modifier = Modifier.size(if (compact) 132.dp else 164.dp).clip(CircleShape),
+                contentScale = ContentScale.Fit
+            )
+            Spacer(Modifier.height(22.dp))
+            Text(mAsistenUiText("M Asisten", isEnglish), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(8.dp))
+            Text(mAsistenUiText("Asisten suara pintar Anda", isEnglish), color = Color(0xFF9DB2C9), fontSize = 15.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(34.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xE6111F32),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x5535D6E8))
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(mAsistenUiText("Selamat Datang", isEnglish), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Masuk dengan akun Google untuk melanjutkan ke beranda M Asisten.",
+                        color = Color(0xFFB7C7D9),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 21.sp
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Button(
+                        onClick = onGoogleSignIn,
+                        enabled = !isLoading,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF172337),
+                            disabledContainerColor = Color(0xFFD9E0E8),
+                            disabledContentColor = Color(0xFF526174)
+                        )
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(21.dp),
+                                strokeWidth = 2.dp,
+                                color = Color(0xFF397BFF)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(mAsistenUiText("Menghubungkan akun...", isEnglish))
+                        } else {
+                            Box(
+                                modifier = Modifier.size(25.dp).clip(CircleShape).background(Color(0xFFF1F4F8)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(mAsistenUiText("G", isEnglish), color = Color(0xFF4285F4), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(mAsistenUiText("Masuk dengan Google", isEnglish), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (message.isNotBlank() && message != "Silakan masuk untuk melanjutkan.") {
+                        Spacer(Modifier.height(16.dp))
+                        Text(message, color = Color(0xFFFFD28A), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            Text(
+                "Dengan masuk, Anda dapat menggunakan paket Standar dan mengelola keanggotaan VIP.",
+                color = Color(0xFF8298B1),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Ketentuan Layanan  •  Kebijakan Privasi",
+                color = Color(0xFF35D6E8),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun MLauncherHome(
+    message: String,
+    onActivate: () -> Unit,
+    googleAccountName: String,
+    googleAccountEmail: String,
+    vipMembershipStatus: String,
+    isAdminAccount: Boolean,
+    onGoogleSignIn: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val isEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
+    var showVipPlus by remember { mutableStateOf(false) }
+    var showVipPaymentDetails by remember { mutableStateOf(false) }
+    var selectedVipPlan by remember { mutableStateOf("VIP+ Bulanan (30 hari)") }
+    var payerName by remember { mutableStateOf("") }
+    var transferReference by remember { mutableStateOf("") }
+    var paymentSubmitting by remember { mutableStateOf(false) }
+    var paymentSubmitMessage by remember { mutableStateOf("") }
+    var paymentHistory by remember { mutableStateOf(listOf<String>()) }
+    var historyLoading by remember { mutableStateOf(false) }
+    var adminItems by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var adminBusy by remember { mutableStateOf(false) }
+    var adminMessage by remember { mutableStateOf("") }
+    var showAdminPanel by remember { mutableStateOf(false) }
+    var adminDashboardLoading by remember { mutableStateOf(false) }
+    var adminUnreadCount by remember { mutableStateOf(0) }
+    var adminActiveCount by remember { mutableStateOf(0) }
+    var adminTotalCount by remember { mutableStateOf(0) }
+    var adminPendingCount by remember { mutableStateOf(0) }
+    var adminVipRows by remember { mutableStateOf(listOf<String>()) }
+    var adminPaymentRows by remember { mutableStateOf(listOf<String>()) }
+    var adminAuditEvents by remember { mutableStateOf(listOf<String>()) }
+    var simulationMessage by remember { mutableStateOf("") }
+    var expandedPrivacySection by remember { mutableStateOf<String?>(null) }
+    val Navy = Color(0xFF07111F)
+    val Panel = Color(0xFF111F32)
+    val Cyan = Color(0xFF35D6E8)
+    val Muted = Color(0xFF9DB2C9)
+    val isVipPlus = vipMembershipStatus.startsWith("VIP+ AKTIF") ||
+        vipMembershipStatus.startsWith("TRIAL AKTIF")
+    val notificationContext = LocalContext.current
+
+    // Pantau perubahan status VIP dan pembayaran akun ini selama beranda terbuka.
+    DisposableEffect(googleAccountEmail) {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        if (currentUser == null) {
+            onDispose { }
+        } else {
+            val uid = currentUser.uid
+            var firstMemberSnapshot = true
+            var firstPaymentSnapshot = true
+            val db = FirebaseFirestore.getInstance()
+            val memberListener = db.collection("vip_members").document(uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null && !snapshot.metadata.isFromCache) {
+                        val expiresAt = snapshot.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                        val active = snapshot.getString("membershipStatus") == "ACTIVE" &&
+                            (expiresAt == 0L || expiresAt > System.currentTimeMillis())
+                        if (active) {
+                            VipEntitlementCache.save(notificationContext, uid, true, expiresAt, false)
+                        } else {
+                            VipEntitlementCache.clear(notificationContext, uid)
+                        }
+                        firstMemberSnapshot = false
+                    }
+                }
+            val paymentListener = db.collection("vip_payment_requests")
+                .whereEqualTo("uid", uid)
+                .limit(30)
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null) {
+                        if (firstPaymentSnapshot) {
+                            firstPaymentSnapshot = false
+                        } else {
+                            snapshot.documentChanges.forEach { change ->
+                                if (change.type == com.google.firebase.firestore.DocumentChange.Type.MODIFIED) {
+                                    val status = change.document.getString("status").orEmpty()
+                                    val plan = change.document.getString("plan").orEmpty().replace("VIP+", "VIP")
+                                    when (status) {
+                                        "VERIFIED" -> MAsistenNotifications.post(
+                                            notificationContext, 4401,
+                                            "Pembayaran terverifikasi",
+                                            "Pembayaran $plan telah diverifikasi. Periksa status paket VIP Anda."
+                                        )
+                                        "REJECTED" -> MAsistenNotifications.post(
+                                            notificationContext, 4402,
+                                            "Konfirmasi pembayaran ditolak",
+                                            "Konfirmasi $plan ditolak. Buka riwayat transaksi untuk melihat status terbaru."
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            onDispose {
+                memberListener.remove()
+                paymentListener.remove()
+            }
+        }
+    }
+
+    // Pantau perubahan administrasi hanya selama sesi admin aktif.
+    // Snapshot pertama menjadi baseline dan tidak memunculkan notifikasi palsu.
+    DisposableEffect(isAdminAccount) {
+        if (!isAdminAccount) {
+            onDispose { }
+        } else {
+            val db = FirebaseFirestore.getInstance()
+            var firstMemberSnapshot = true
+            var firstPaymentSnapshot = true
+            val memberRegistration = db.collection("vip_members")
+                .limit(100)
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null) {
+                        if (firstMemberSnapshot) {
+                            firstMemberSnapshot = false
+                        } else if (snapshot.documentChanges.isNotEmpty()) {
+                            val events = snapshot.documentChanges.map { change ->
+                                val email = change.document.getString("email").orEmpty()
+                                val label = if (email.isBlank()) change.document.id else email
+                                "Data keanggotaan berubah • $label • ${change.type.name}"
+                            }
+                            adminAuditEvents = (events + adminAuditEvents).take(30)
+                            adminUnreadCount += events.size
+                        }
+                    }
+                }
+            val paymentRegistration = db.collection("vip_payment_requests")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(50)
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null) {
+                        if (firstPaymentSnapshot) {
+                            firstPaymentSnapshot = false
+                        } else if (snapshot.documentChanges.isNotEmpty()) {
+                            val events = snapshot.documentChanges.map { change ->
+                                val email = change.document.getString("email").orEmpty()
+                                val status = change.document.getString("status").orEmpty()
+                                "Administrasi pembayaran berubah • ${email.ifBlank { change.document.id }} • $status"
+                            }
+                            adminAuditEvents = (events + adminAuditEvents).take(30)
+                            adminUnreadCount += events.size
+                        }
+                    }
+                }
+            onDispose {
+                memberRegistration.remove()
+                paymentRegistration.remove()
+            }
+        }
+    }
+
+    val refreshAdminDashboard: () -> Unit = {
+        adminDashboardLoading = true
+        val db = FirebaseFirestore.getInstance()
+        db.collection("vip_members").limit(100).get()
+            .addOnSuccessListener { snapshot ->
+                val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
+                adminVipRows = snapshot.documents.map { document ->
+                    val email = document.getString("email").orEmpty().ifBlank { document.id }
+                    val status = document.getString("membershipStatus") ?: "FREE"
+                    val plan = document.getString("membershipPlan") ?: "Standard"
+                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
+                    "$email • $status • $plan • Berakhir: $expiry"
+                }
+                db.collection("vip_members").count()
+                    .get(com.google.firebase.firestore.AggregateSource.SERVER)
+                    .addOnSuccessListener { adminTotalCount = it.count.toInt() }
+                db.collection("vip_members").whereEqualTo("membershipStatus", "ACTIVE").count()
+                    .get(com.google.firebase.firestore.AggregateSource.SERVER)
+                    .addOnSuccessListener { adminActiveCount = it.count.toInt() }
+                db.collection("vip_payment_requests")
+                    .whereEqualTo("status", "PENDING_REVIEW").count()
+                    .get(com.google.firebase.firestore.AggregateSource.SERVER)
+                    .addOnSuccessListener { adminPendingCount = it.count.toInt() }
+                db.collection("vip_payment_requests")
+                    .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .limit(100).get()
+                    .addOnSuccessListener { payments ->
+                        adminPaymentRows = payments.documents.map { document ->
+                            val email = document.getString("email").orEmpty()
+                            val plan = document.getString("plan").orEmpty()
+                            val amount = document.getLong("amountIdr") ?: 0L
+                            val status = document.getString("status") ?: "?"
+                            val date = document.getTimestamp("createdAt")?.toDate()?.let { formatter.format(it) } ?: "Waktu tidak tersedia"
+                            "${email.ifBlank { document.id }} • $plan • Rp$amount • $status • $date"
+                        }
+                        adminDashboardLoading = false
+                    }
+                    .addOnFailureListener { error ->
+                        adminDashboardLoading = false
+                        adminMessage = "Gagal memuat riwayat pembayaran: ${error.localizedMessage}"
+                    }
+            }
+            .addOnFailureListener { error ->
+                adminDashboardLoading = false
+                adminMessage = "Gagal memuat data keanggotaan: ${error.localizedMessage}"
+            }
+    }
+    // Fondasi visual VIP: hitam obsidian, emas hangat, dan panel berlapis.
+    // Warna premium hanya diterapkan ketika keanggotaan VIP terverifikasi.
+    val premiumGold = Color(0xFFFFD36A)
+    val premiumBorder = Color(0xFFC69A45)
+    val premiumPanel = Color(0xFF17130D)
+    val premiumPanelRaised = Color(0xFF211A10)
+    val premiumText = Color(0xFFFFF2D2)
+    val premiumMuted = Color(0xFFC7B58E)
+    // Bayangan tipografi memberi kedalaman 3D tanpa mengubah warna judul.
+    val vipTitleStyle = androidx.compose.ui.text.TextStyle(
+        shadow = androidx.compose.ui.graphics.Shadow(
+            color = Color(0xFF000000),
+            blurRadius = 5f,
+            offset = androidx.compose.ui.geometry.Offset(2f, 3f)
+        )
+    )
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                if (isVipPlus) {
+                    Brush.verticalGradient(
+                         listOf(
+                             Color(0xFF050403),
+                             Color(0xFF100D08),
+                             Color(0xFF1B150B),
+                             Color(0xFF080705)
+                         )
+                     )
+                } else {
+                    Brush.verticalGradient(listOf(Navy, Panel, Navy))
+                }
+            ),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val compactWidth = maxWidth < 360.dp
+        val pageHorizontalPadding = if (compactWidth) 14.dp else 22.dp
+        val pageVerticalPadding = if (maxHeight < 650.dp) 16.dp else 28.dp
+        val heroImageSize = (maxWidth * 0.46f).coerceIn(128.dp, 176.dp)
+        val contentWidth = maxWidth.coerceAtMost(600.dp)
+
+        Column(
+            modifier = Modifier
+                .width(contentWidth)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = pageHorizontalPadding, vertical = pageVerticalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 30.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isAdminAccount) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        OutlinedButton(
+                            onClick = {
+                                showAdminPanel = true
+                                adminUnreadCount = 0
+                                refreshAdminDashboard()
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Cyan),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                        ) {
+                            Text("ADMIN", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        if (adminUnreadCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 4.dp, y = (-4).dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE53935)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (adminUnreadCount > 99) "99+" else adminUnreadCount.toString(), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            Box(
+                modifier = Modifier.size(heroImageSize),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.launcher_home),
+                    contentDescription = "Ikon resmi M Asisten",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    contentScale = ContentScale.Fit
+                )
+
+                // Tulisan VIP transparan dengan efek emas berlapis di bagian bawah logo.
+                // Tidak memakai bidang/latar agar gambar utama tetap terlihat utuh.
+                if (isVipPlus) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "VIP",
+                            color = Color(0xFF6F470D),
+                            fontSize = if (compactWidth) 27.sp else 32.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 3.5.sp,
+                            style = androidx.compose.ui.text.TextStyle(
+                                shadow = androidx.compose.ui.graphics.Shadow(
+                                    color = Color(0xFF000000),
+                                    blurRadius = 9f,
+                                    offset = androidx.compose.ui.geometry.Offset(3f, 5f)
+                                )
+                            )
+                        )
+                        Text(
+                            text = "VIP",
+                            color = Color(0xFFFFD36A),
+                            fontSize = if (compactWidth) 27.sp else 32.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 3.5.sp,
+                            style = androidx.compose.ui.text.TextStyle(
+                                shadow = androidx.compose.ui.graphics.Shadow(
+                                    color = Color(0xFFFFE7A3),
+                                    blurRadius = 2f,
+                                    offset = androidx.compose.ui.geometry.Offset(-1f, -1f)
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+
+            Text(
+                "DIBUAT DI INDONESIA",
+                color = if (isVipPlus) premiumMuted else Muted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(25.dp))
+            Text(
+                "Semua jadi lebih mudah.",
+                color = if (isVipPlus) premiumText else Color.White,
+                fontSize = if (compactWidth) 21.sp else 25.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Kendalikan ponselmu cukup dengan suara.",
+                color = if (isVipPlus) premiumMuted else Muted,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(26.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isVipPlus) premiumPanel else Panel
+                ),
+                border = if (isVipPlus) androidx.compose.foundation.BorderStroke(1.dp, premiumBorder) else null
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(mAsistenUiText("MULAI GUNAKAN ASISTEN", isEnglish), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onActivate,
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(17.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isVipPlus) premiumGold else Cyan,
+                            contentColor = Navy
+                        )
+                    ) {
+                        Text(mAsistenUiText("🎙   AKTIFKAN WIDGET", isEnglish), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(message, color = if (message.contains("diaktifkan")) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showVipPlus = true },
+                shape = RoundedCornerShape(20.dp),
+                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isVipPlus) premiumPanelRaised else Color(0xFF123344)
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (isVipPlus) 1.5.dp else 1.dp,
+                    if (isVipPlus) premiumBorder else Cyan
+                )
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                            Spacer(Modifier.height(5.dp))
+                            Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(mAsistenUiText("Mulai Rp15.000 / 7 hari", isEnglish), color = Muted, fontSize = 11.sp)
+                        }
+                        Text(mAsistenUiText("VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { showVipPlus = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isVipPlus) premiumGold else Cyan,
+                            contentColor = Navy
+                        ),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text(mAsistenUiText("LIHAT PAKET VIP", isEnglish), fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+
+            var showStandardApps by remember { mutableStateOf(false) }
+            var showVipApps by remember { mutableStateOf(false) }
+            var showPrivacyPolicy by remember { mutableStateOf(false) }
+
+            Spacer(Modifier.height(18.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { showStandardApps = !showStandardApps },
+                shape = RoundedCornerShape(22.dp),
+                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isVipPlus) premiumPanel else Color(0xFF102238)
+                ),
+                border = if (isVipPlus) androidx.compose.foundation.BorderStroke(1.dp, premiumBorder)
+                    else androidx.compose.foundation.BorderStroke(1.dp, Cyan)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(mAsistenUiText("PAKET APLIKASI STANDAR", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default)
+                        Spacer(Modifier.weight(1f))
+                        Text(if (showStandardApps) "⌃" else "⌄", color = if (isVipPlus) premiumGold else Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (showStandardApps) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(mAsistenUiText("Perintah suara untuk fitur dan aplikasi bawaan ponsel:", isEnglish), color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(10.dp))
+                        listOf(
+                        "Telepon dan kontak",
+                        "Pesan dan SMS",
+                        "Kamera dan perekam video",
+                        "Galeri dan foto",
+                        "Peramban internet",
+                        "Peta dan navigasi",
+                        "Kalender dan alarm",
+                        "Senter dan lampu kilat",
+                        "Wi-Fi, Bluetooth, dan hotspot",
+                        "Volume, kecerahan, dan pengaturan ponsel"
+                    ).forEach { app ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                            Text(mAsistenUiText("•", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(8.dp))
+                            Text(app, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                        Text(mAsistenUiText("Paket Standar berfokus pada aplikasi bawaan dan kendali dasar ponsel.", isEnglish), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { showVipApps = !showVipApps },
+                shape = RoundedCornerShape(22.dp),
+                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isVipPlus) premiumPanelRaised else Color(0xFF123344)
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (isVipPlus) 1.5.dp else 1.dp,
+                    if (isVipPlus) premiumBorder else Cyan
+                )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(mAsistenUiText("PAKET APLIKASI VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default)
+                        Spacer(Modifier.weight(1f))
+                        Text(if (showVipApps) "⌃" else "⌄", color = if (isVipPlus) premiumGold else Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (showVipApps) {
+                        Spacer(Modifier.height(10.dp))
+
+                    Spacer(Modifier.height(8.dp))
+                    Text(mAsistenUiText("Dapat membuka semua aplikasi terpasang yang memiliki ikon aplikasi dan dapat dijalankan Android.", isEnglish), color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(mAsistenUiText("Contoh aplikasi:", isEnglish), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(5.dp))
+                    Text(mAsistenUiText("WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, dan aplikasi lain yang tersedia di ponsel.", isEnglish), color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                    Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showPrivacyPolicy = !showPrivacyPolicy },
+                shape = RoundedCornerShape(22.dp),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isVipPlus) premiumPanelRaised else Color(0xFF123344)
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (isVipPlus) 1.5.dp else 1.dp,
+                    if (isVipPlus) premiumBorder else Cyan
+                )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            mAsistenUiText("KEBIJAKAN & PRIVASI", isEnglish),
+                            modifier = Modifier.weight(1f),
+                            color = if (isVipPlus) premiumGold else Cyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default
+                        )
+                        Text(
+                            if (showPrivacyPolicy) "⌃" else "⌄",
+                            color = if (isVipPlus) premiumGold else Cyan,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            val privacySections = listOf(
+                "1. Tentang M Asisten" to "M Asisten adalah aplikasi asisten suara untuk membantu menjalankan perintah dan membuka fitur atau aplikasi pada perangkat Android. Kebijakan ini berlaku untuk penggunaan aplikasi M Asisten. Dengan menggunakan fitur aplikasi, Anda memahami pemrosesan data sebagaimana dijelaskan di bawah. Fitur tertentu memerlukan izin perangkat dan koneksi internet.",
+                "2. Data yang diproses" to "Data yang dapat diproses meliputi: (a) data akun Google seperti ID pengguna Firebase, nama tampilan, dan alamat email; (b) data keanggotaan seperti status VIP, paket, masa berlaku, dan waktu pembaruan; (c) data permintaan pembayaran VIP seperti nama pengirim, paket, nominal, referensi transfer jika diisi, status permintaan, dan waktu pengajuan/verifikasi; (d) nama profil dan preferensi yang disimpan secara lokal; serta (e) informasi teknis yang dapat diproses oleh sistem Android, Firebase, Google Play Services, dan Google Mobile Ads sesuai fungsi masing-masing. M Asisten tidak meminta PIN, kata sandi bank, atau kode OTP.",
+                "3. Mikrofon dan pengenalan suara" to "Izin mikrofon digunakan untuk mengenali perintah suara. Pada mode Standar, pengenalan suara dimulai ketika Anda mengaktifkan widget atau fitur suara. Pada mode VIP, ketika layanan standby suara diaktifkan, aplikasi dapat terus menunggu kata pemicu “Hallo M” di latar belakang agar dapat menerima perintah berikutnya. Layanan ini menggunakan pengenalan suara pada perangkat Android melalui layanan pengenalan suara luring yang tersedia di perangkat. Aplikasi M Asisten tidak mengirim rekaman suara mentah ke server M Asisten atau menyimpan rekaman suara sebagai arsip. Ketersediaan pemrosesan sepenuhnya luring bergantung pada versi Android, layanan pengenalan suara, dan paket bahasa yang terpasang. Jika layanan pengenalan suara perangkat tidak sepenuhnya luring, pemrosesan oleh penyedia layanan tersebut mengikuti kebijakan penyedianya. Standby VIP+ memerlukan notifikasi layanan aktif, dapat meningkatkan penggunaan baterai, dan dapat dihentikan oleh sistem Android atau pengaturan baterai perangkat.",
+                "4. Aplikasi terpasang dan perintah membuka aplikasi" to "Untuk menampilkan daftar aplikasi dan menemukan aplikasi yang Anda sebutkan melalui perintah suara, M Asisten membaca nama aplikasi dan informasi komponen peluncur yang tersedia pada perangkat. Pencarian ini dilakukan di perangkat untuk menampilkan atau membuka aplikasi yang dipilih. Informasi daftar aplikasi tersebut tidak dikirim sebagai daftar ke Firebase oleh fitur launcher. Aplikasi tujuan dibuka melalui mekanisme Android; setelah dibuka, penggunaan dan pengumpulan data oleh aplikasi tujuan mengikuti kebijakan privasi masing-masing pengembang.",
+                "5. Izin perangkat" to "Izin mikrofon digunakan untuk perintah suara dan standby VIP. Izin kamera digunakan untuk mengendalikan lampu kilat sebagai senter, bukan untuk mengambil foto atau video melalui fitur senter. Izin tampil di atas aplikasi lain digunakan untuk menampilkan widget mengambang. Layanan latar depan dan notifikasi digunakan untuk menjaga layanan suara tetap terlihat ketika aktif. Izin Wake Lock membantu perangkat tetap aktif selama standby suara berjalan dan dapat menambah konsumsi baterai. Izin internet dan status jaringan digunakan untuk login, pemeriksaan keanggotaan, pengiriman permintaan VIP+, serta layanan Google yang diperlukan. Izin perubahan pengaturan sistem hanya digunakan ketika Anda meminta fungsi yang memerlukan perubahan pengaturan, seperti kecerahan layar. Izin alarm digunakan untuk fungsi alarm jika tersedia dan diminta. Anda dapat mengelola atau mencabut izin melalui Pengaturan Android; pencabutan izin dapat membuat fitur terkait tidak berfungsi.",
+                "6. Akun Google, Firebase, dan keanggotaan VIP" to "Jika Anda memilih masuk dengan Google, M Asisten menggunakan Google Sign-In dan Firebase Authentication untuk mengautentikasi akun. Aplikasi dapat menyimpan ID pengguna, nama tampilan, alamat email, penyedia login, serta waktu login/pembaruan pada layanan Firebase. Data keanggotaan seperti status aktif, paket, masa berlaku, dan informasi pemeriksaan admin diproses melalui Cloud Firestore agar status VIP+ dapat ditampilkan dan diverifikasi. Sebagian status keanggotaan dapat disimpan sementara di perangkat untuk mendukung pemeriksaan akses saat koneksi tidak tersedia. Cache lokal terikat pada akun dan dibatasi oleh masa berlaku atau batas verifikasi yang diterapkan aplikasi.",
+                "7. Pembayaran VIP dan pembagian data" to "Pembayaran VIP pada versi ini dilakukan melalui transfer manual SeaBank dan diperiksa oleh admin. Saat Anda mengirim konfirmasi, aplikasi mengirim ID akun, nama dan email akun yang tersedia, paket yang dipilih, nominal, metode pembayaran, nama pengirim, referensi transfer jika diisi, serta status dan waktu permintaan ke Cloud Firestore. Admin yang berwenang dapat melihat data yang diperlukan untuk mencocokkan mutasi dan memutuskan verifikasi atau penolakan. Aplikasi tidak memproses nomor kartu, PIN, kata sandi bank, atau OTP dan saat ini tidak menyediakan unggahan bukti transfer. Jangan mengirim data rahasia perbankan melalui kolom konfirmasi.",
+                "8. Iklan dan layanan pihak ketiga" to "Kode aplikasi menyertakan Google Mobile Ads SDK. Versi saat ini menggunakan ID aplikasi dan unit iklan pengujian milik Google untuk pengembangan/pengujian, bukan ID iklan produksi milik M Asisten. SDK atau layanan Google dapat memproses informasi perangkat, diagnostik, interaksi iklan, atau pengenal yang diizinkan sistem untuk menyediakan dan mengukur layanan sesuai konfigurasi serta kebijakan Google. Google Sign-In, Firebase Authentication, dan Cloud Firestore juga memproses data yang diperlukan untuk fungsi akun dan keanggotaan. Data dapat diproses oleh penyedia layanan tersebut sesuai ketentuan privasi mereka. M Asisten tidak menjual data pribadi pengguna.",
+                "9. Penyimpanan, keamanan, dan masa retensi" to "Pengaturan tertentu dan cache keanggotaan disimpan secara lokal pada perangkat. Data akun, keanggotaan, dan permintaan pembayaran yang diperlukan untuk layanan disimpan pada layanan Firebase yang digunakan aplikasi. Data dikirim melalui koneksi layanan yang disediakan Google/Firebase; akses ke data dibatasi oleh autentikasi dan aturan keamanan layanan. Tidak ada sistem elektronik yang dapat dijamin 100% bebas risiko, sehingga pengguna tetap perlu menjaga keamanan perangkat dan akun Google. Data disimpan selama diperlukan untuk menyediakan layanan, memeriksa transaksi, menjaga keamanan, dan memenuhi kewajiban yang berlaku. Jangka retensi khusus untuk arsip transaksi dan penghapusan data akan ditetapkan dan diumumkan sebelum layanan dirilis secara publik.",
+                "10. Hak pengguna dan penghapusan data" to "Anda dapat berhenti menggunakan fitur suara, menonaktifkan widget, keluar dari akun Google melalui aplikasi, atau mencabut izin perangkat melalui Pengaturan Android. Keluar dari akun tidak sama dengan menghapus data akun di server. Mekanisme permintaan penghapusan akun dan data secara menyeluruh, termasuk jalur dari luar aplikasi, belum tersedia pada versi pengembangan ini dan harus diselesaikan sebelum rilis publik apabila pembuatan akun tetap disediakan. Permintaan penghapusan nantinya akan mencakup data akun dan data terkait pada layanan Firebase, dengan pengecualian terbatas jika penyimpanan diwajibkan untuk keamanan, pencegahan penyalahgunaan, atau kewajiban hukum. Jangan menganggap data server telah terhapus hanya dengan menghapus aplikasi dari perangkat.",
+                "11. Anak-anak dan penggunaan yang aman" to "M Asisten bukan aplikasi yang dirancang khusus untuk mengumpulkan data anak. Jika anak menggunakan perangkat, orang tua atau wali perlu mendampingi penggunaan, terutama saat memberikan izin mikrofon, kamera, atau login akun. Jangan memasukkan informasi sensitif, kata sandi, PIN, OTP, atau informasi keuangan rahasia ke dalam perintah suara maupun kolom aplikasi.",
+                "12. Perubahan kebijakan" to "Kebijakan ini dapat diperbarui jika fitur, layanan pihak ketiga, atau ketentuan hukum berubah. Versi terbaru akan ditampilkan pada bagian Kebijakan & Privasi di dalam aplikasi beserta tanggal pembaruannya. Pengguna dapat memeriksa dan melakukan pembaruan aplikasi melalui tombol Perbarui Aplikasi yang tersedia di halaman utama M Asisten. Jika perubahan berdampak penting pada cara data diproses, pengguna akan diberi pemberitahuan melalui sarana yang tersedia.",
+                "13. Kontak pengelola" to "Nama aplikasi: M Asisten. Email kontak resmi untuk pertanyaan privasi, permintaan akses atau penghapusan data, dan komunikasi terkait layanan: m.suara.pintar@gmail.com."
+            )
+
+            // Terjemahan lengkap isi kebijakan untuk perangkat berbahasa Inggris.
+            val englishPrivacySections = listOf(
+                "1. About M Asisten" to "M Asisten is a voice assistant application that helps users execute commands and open features or apps on Android devices. This policy applies to the use of the M Asisten application. By using the app features, you acknowledge the data processing described below. Certain features require device permissions and an internet connection.",
+                "2. Data We Process" to "The data that may be processed includes: (a) Google account data such as Firebase user ID, display name, and email address; (b) membership data such as VIP status, plan, expiration date, and update time; (c) VIP payment request data such as sender name, selected plan, amount, transfer reference if provided, request status, and submission or verification time; (d) profile names and preferences stored locally; and (e) technical information that may be processed by Android, Firebase, Google Play Services, and Google Mobile Ads according to their respective functions. M Asisten does not ask for your bank PIN, password, or one-time password (OTP).",
+                "3. Microphone and Voice Recognition" to "Microphone permission is used to recognize voice commands. In Standard mode, voice recognition starts when you activate the floating widget or voice feature. In VIP mode, when voice standby is enabled, the app may continuously wait for the wake phrase “Hallo M” in the background so it can receive the next command. This feature uses Android device voice recognition through the offline speech recognition service available on the device. M Asisten does not send raw voice recordings to M Asisten servers or store voice recordings as an archive. Fully offline processing depends on the Android version, speech recognition service, and language packs installed on the device. If the device speech recognition service is not fully offline, processing by that service provider is governed by its own policy. VIP+ standby requires an active service notification, may increase battery usage, and may be stopped by Android or the device battery settings.",
+                "4. Installed Apps and App Launch Commands" to "To display the app list and find an app mentioned in a voice command, M Asisten reads app names and launcher component information available on the device. This search takes place on the device to display or open the selected app. The launcher feature does not send the app list to Firebase. Target apps are opened through Android mechanisms; after an app is opened, its use and data collection are governed by that app developer’s own privacy policy.",
+                "5. Device Permissions" to "Microphone permission is used for voice commands and VIP standby. Camera permission is used to control the flash as a flashlight, not to take photos or videos through the flashlight feature. Display-over-other-apps permission is used to show the floating widget. Foreground service and notification permissions are used to keep the voice service visible while active. Wake Lock permission helps keep the device awake while voice standby is running and may increase battery consumption. Internet and network-state permissions are used for sign-in, membership checks, VIP+ requests, and required Google services. Permission to modify system settings is used only when you request a function that requires a settings change, such as screen brightness. Alarm permission is used for alarm functions when available and requested. You can manage or revoke permissions in Android Settings; revoking a permission may cause the related feature to stop working.",
+                "6. Google Account, Firebase, and VIP Membership" to "If you choose to sign in with Google, M Asisten uses Google Sign-In and Firebase Authentication to authenticate your account. The app may store your user ID, display name, email address, sign-in provider, and sign-in or update time through Firebase services. Membership data such as active status, plan, expiration date, and administrator verification information is processed through Cloud Firestore so VIP+ status can be displayed and verified. Some membership status information may be temporarily stored on the device to support access checks when a connection is unavailable. The local cache is tied to your account and limited by the expiration date or verification limits enforced by the app.",
+                "7. VIP Payments and Data Sharing" to "In this version, VIP payments are made by manual SeaBank bank transfer and reviewed by an administrator. When you submit a payment confirmation, the app sends your account ID, available account name and email, selected plan, amount, payment method, sender name, transfer reference if provided, and request status and time to Cloud Firestore. Authorized administrators can view the information needed to match the transfer with bank transaction records and decide whether to approve or reject the request. The app does not process card numbers, bank PINs, bank passwords, or OTPs, and it currently does not provide an in-app payment receipt upload feature. Do not submit confidential banking information in the confirmation fields.",
+                "8. Advertising and Third-Party Services" to "The application code includes the Google Mobile Ads SDK. The current version uses Google test app and ad unit IDs for development and testing, not M Asisten production advertising IDs. The SDK or Google services may process device information, diagnostics, ad interactions, or identifiers permitted by the system to provide and measure services in accordance with their configuration and Google policies. Google Sign-In, Firebase Authentication, and Cloud Firestore also process data required for account and membership features. Data may be processed by these service providers under their respective privacy terms. M Asisten does not sell users’ personal data.",
+                "9. Storage, Security, and Retention" to "Certain settings and membership cache data are stored locally on your device. Account, membership, and payment request data required to provide the service are stored in the Firebase services used by the app. Data is transmitted through connections provided by Google and Firebase; access is restricted through authentication and service security rules. No electronic system can be guaranteed to be 100% risk-free, so users should protect their devices and Google accounts. Data is retained for as long as necessary to provide the service, review transactions, maintain security, and meet applicable obligations. Specific retention periods for transaction records and data deletion procedures will be established and announced before public release.",
+                "10. User Rights and Data Deletion" to "You can stop using voice features, disable the floating widget, sign out of your Google account through the app, or revoke device permissions in Android Settings. Signing out is not the same as deleting account data from the server. A complete account and data deletion request process, including a method available outside the app, is not yet available in this development version and must be completed before public release if account creation remains available. Future deletion requests will cover account data and related data in Firebase services, subject to limited exceptions where retention is required for security, abuse prevention, or legal obligations. Do not assume server data has been deleted simply by uninstalling the app.",
+                "11. Children and Safe Use" to "M Asisten is not an app specifically designed to collect children’s data. If a child uses the device, a parent or guardian should supervise use, especially when granting microphone or camera permissions or signing in to an account. Do not enter sensitive information, passwords, PINs, OTPs, or confidential financial information into voice commands or app fields.",
+                "12. Policy Changes" to "This policy may be updated if app features, third-party services, or legal requirements change. The latest version will be displayed in the Policy & Privacy section of the app together with its update date. Users can check for and install app updates using the Update App button on the M Asisten home page. If a change materially affects how data is processed, users will be notified through available communication channels.",
+                "13. Administrator Contact" to "App name: M Asisten. Official contact email for privacy questions, data access or deletion requests, and service-related communications: m.suara.pintar@gmail.com."
+            );
+
+            if (showPrivacyPolicy) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                        pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                    ),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isVipPlus) premiumPanel else Color(0xFF102238)
+                    ),
+                    border = if (isVipPlus) androidx.compose.foundation.BorderStroke(1.dp, premiumBorder) else null
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            "KEBIJAKAN PRIVASI M ASISTEN",
+                            color = if (isVipPlus) premiumGold else Cyan,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            mAsistenUiText("Terakhir diperbarui: 27 November 2026", isEnglish),
+                            color = Muted,
+                            fontSize = 10.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Ketuk setiap bagian untuk membaca penjelasan lengkap mengenai data, izin, akun, dan layanan yang digunakan M Asisten.",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        privacySections.forEachIndexed { sectionIndex, (heading, description) ->
+                            val (displayHeading, displayDescription) = if (isEnglish) englishPrivacySections[sectionIndex] else heading to description
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        expandedPrivacySection =
+                                            if (expandedPrivacySection == heading) null else heading
+                                    }
+                                    .padding(vertical = 11.dp, horizontal = 7.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        displayHeading,
+                                        modifier = Modifier.weight(1f),
+                                        color = if (isVipPlus) premiumText else Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        lineHeight = 16.sp
+                                    )
+                                    Text(
+                                        if (expandedPrivacySection == heading) "−" else "+",
+                                        color = if (isVipPlus) premiumGold else Cyan,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (expandedPrivacySection == heading) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        displayDescription,
+                                        color = if (isVipPlus) premiumMuted else Muted,
+                                        fontSize = 10.sp,
+                                        lineHeight = 16.sp
+                                    )
+                                }
+                            }
+                            Divider(color = if (isVipPlus) premiumBorder.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f))
+                        }
+                    }
+                }
+            }
+
+
+            Spacer(Modifier.height(25.dp))
+            Text(
+                "M Asisten",
+                color = Cyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        if (showAdminPanel && isAdminAccount) {
+            AlertDialog(
+                onDismissRequest = { showAdminPanel = false },
+                containerColor = Color(0xFF0D2932),
+                title = {
+                    Column {
+                        Text("PANEL ADMINISTRATOR", color = Cyan, fontWeight = FontWeight.ExtraBold, style = vipTitleStyle)
+                        Text("Audit keanggotaan dan aktivitas administrasi", color = Muted, fontSize = 10.sp)
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = maxHeight * 0.72f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("VIP AKTIF", color = Muted, fontSize = 9.sp)
+                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("TOTAL AKUN", color = Muted, fontSize = 9.sp)
+                                    Text(adminTotalCount.toString(), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515))) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("MENUNGGU", color = Muted, fontSize = 9.sp)
+                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { refreshAdminDashboard() },
+                            enabled = !adminDashboardLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (adminDashboardLoading) "MEMUAT DATA..." else "PERBARUI SEMUA DATA")
+                        }
+                        if (isAdminAccount) {
+                            Card(Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Cyan)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(mAsistenUiText("PANEL ADMIN VIP", isEnglish), color = Cyan, fontWeight = FontWeight.ExtraBold)
+                                    Text(mAsistenUiText("Cocokkan pembayaran dengan mutasi SeaBank secara manual sebelum verifikasi.", isEnglish), color = Muted, fontSize = 10.sp)
+                                    Card(
+                                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                                        // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF547087))
+                                    ) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(mAsistenUiText("SIMULASI MASA AKTIF VIP", isEnglish), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                            Text(mAsistenUiText("Uji hitungan 3 paket secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun.", isEnglish), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val nowMillis = System.currentTimeMillis()
+                                                    val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
+                                                    val packages = listOf(
+                                                        "VIP+ Mingguan • 7 hari" to 7,
+                                                        "VIP+ Bulanan • 30 hari" to 30,
+                                                        "VIP+ Permanen" to -1
+                                                    )
+                                                    simulationMessage = buildString {
+                                                        append("Waktu mulai simulasi: ")
+                                                        append(formatter.format(java.util.Date(nowMillis)))
+                                                        packages.forEach { (label, days) ->
+                                                            append("\\n")
+                                                            append(label.replace("VIP+", "VIP"))
+                                                            append(": ")
+                                                            if (days < 0) {
+                                                                append("Tidak kedaluwarsa")
+                                                            } else {
+                                                                val expiryMillis = nowMillis + days.toLong() * 86400000L
+                                                                append(formatter.format(java.util.Date(expiryMillis)))
+                                                            }
+                                                        }
+                                                        append("\\n\\nSIMULASI SELESAI — data akun dan transaksi tidak diubah.")
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(mAsistenUiText("UJI HITUNG SEMUA PAKET", isEnglish), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            if (simulationMessage.isNotBlank()) {
+                                                Text(simulationMessage, color = Color.White, fontSize = 10.sp, lineHeight = 16.sp)
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton(onClick = {
+                                        if (!adminBusy) {
+                                            adminBusy = true
+                                            FirebaseFirestore.getInstance().collection("vip_payment_requests")
+                                                .whereEqualTo("status", "PENDING_REVIEW").get()
+                                                .addOnSuccessListener { snap ->
+                                                    adminItems = snap.documents.map { d ->
+                                                        val plan = (d.getString("plan") ?: "Paket?").replace("VIP+", "VIP")
+                                                        val payer = d.getString("payerName") ?: "?"
+                                                        val email = d.getString("email") ?: "?"
+                                                        val amount = d.getLong("amountIdr") ?: 0L
+                                                        val reference = d.getString("transferReference").orEmpty().ifBlank { "Tidak dicantumkan" }
+                                                        val created = d.getTimestamp("createdAt")?.toDate()?.let {
+                                                            java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID")).format(it)
+                                                        } ?: "Waktu tidak tersedia"
+                                                        d.id to "$plan • Rp$amount\nPengirim: $payer\nAkun: $email\nReferensi: $reference\nDikirim: $created"
+                                                    }
+                                                    adminBusy = false
+                                                    adminMessage = if (adminItems.isEmpty()) "Tidak ada permintaan tertunda." else "Periksa mutasi bank sebelum memproses."
+                                                }.addOnFailureListener { e -> adminBusy = false; adminMessage = "Gagal memuat: ${e.localizedMessage}" }
+                                        }
+                                    }, enabled = !adminBusy, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (adminBusy) "MEMUAT..." else "MUAT PERMINTAAN VIP")
+                                    }
+                                    Text(adminMessage, color = Muted, fontSize = 10.sp)
+                                    adminItems.forEach { (id, info) ->
+                                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                            Column(Modifier.padding(8.dp)) {
+                                                Text(info.replace("VIP+", "VIP"), color = Color.White, fontSize = 10.sp)
+                                                Text(mAsistenUiText("ID: $id", isEnglish), color = Muted, fontSize = 8.sp)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Button(onClick = {
+                                                        val operator = FirebaseAuth.getInstance().currentUser
+                                                        if (operator == null || adminBusy) { adminMessage = "Sesi admin tidak tersedia."; return@Button }
+                                                        adminBusy = true
+                                                        val db = FirebaseFirestore.getInstance()
+                                                        val reqRef = db.collection("vip_payment_requests").document(id)
+                                                        db.runTransaction { tx ->
+                                                            val req = tx.get(reqRef)
+                                                            check(req.exists() && req.getString("status") == "PENDING_REVIEW") { "Permintaan sudah diproses." }
+                                                            val uid = req.getString("uid") ?: error("UID pelanggan tidak valid.")
+                                                            val plan = req.getString("plan") ?: error("Paket tidak valid.")
+                                                            val transferReference = req.getString("transferReference").orEmpty().trim()
+                                                            check(!transferReference.equals("test", ignoreCase = true)) { "Referensi TEST tidak boleh diverifikasi sebagai pembayaran asli." }
+                                                            val amount = req.getLong("amountIdr") ?: 0L
+                                                            val days = when (plan) {
+                                                                "VIP+ Mingguan (7 hari)" -> if (amount == 15000L) 7 else 0
+                                                                "VIP+ Bulanan (30 hari)" -> if (amount == 50000L) 30 else 0
+                                                                "VIP+ Permanen" -> if (amount == 750000L) -1 else 0
+                                                                else -> 0
+                                                            }
+                                                            check(days != 0) { "Paket dan nominal tidak cocok." }
+                                                            val memberRef = db.collection("vip_members").document(uid)
+                                                            check(tx.get(memberRef).exists()) { "Profil pelanggan belum ada." }
+                                                            val now = com.google.firebase.Timestamp.now()
+                                                            val expires = if (days < 0) null else com.google.firebase.Timestamp(java.util.Date(now.toDate().time + days.toLong() * 86400000L))
+                                                            tx.update(memberRef, mapOf("membershipStatus" to "ACTIVE", "membershipPlan" to plan, "startedAt" to now, "expiresAt" to expires, "verifiedPaymentRequestId" to id, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                                            tx.update(reqRef, mapOf("status" to "VERIFIED", "adminUid" to operator.uid, "reviewedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "adminNote" to "Pembayaran diverifikasi oleh admin."))
+                                                            null
+                                                        }.addOnSuccessListener { adminBusy = false; adminItems = adminItems.filterNot { it.first == id }; adminMessage = "VIP berhasil diaktifkan." }
+                                                            .addOnFailureListener { e -> adminBusy = false; adminMessage = "Gagal verifikasi: ${e.localizedMessage}" }
+                                                    }, enabled = !adminBusy, modifier = Modifier.weight(1f)) { Text(mAsistenUiText("VERIFIKASI", isEnglish), fontSize = 9.sp) }
+                                                    OutlinedButton(onClick = {
+                                                        val operator = FirebaseAuth.getInstance().currentUser
+                                                        if (operator == null || adminBusy) { adminMessage = "Sesi admin tidak tersedia."; return@OutlinedButton }
+                                                        adminBusy = true
+                                                        val ref = FirebaseFirestore.getInstance().collection("vip_payment_requests").document(id)
+                                                        FirebaseFirestore.getInstance().runTransaction { tx ->
+                                                            val req = tx.get(ref)
+                                                            check(req.exists() && req.getString("status") == "PENDING_REVIEW") { "Permintaan sudah diproses." }
+                                                            tx.update(ref, mapOf("status" to "REJECTED", "adminUid" to operator.uid, "reviewedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "adminNote" to "Pembayaran ditolak oleh admin."))
+                                                            null
+                                                        }.addOnSuccessListener { adminBusy = false; adminItems = adminItems.filterNot { it.first == id }; adminMessage = "Permintaan ditolak." }
+                                                            .addOnFailureListener { e -> adminBusy = false; adminMessage = "Gagal menolak: ${e.localizedMessage}" }
+                                                    }, enabled = !adminBusy, modifier = Modifier.weight(1f)) { Text(mAsistenUiText("TOLAK", isEnglish), fontSize = 9.sp) }
+                                                }
+                                                if (info.contains("Referensi: test", ignoreCase = true)) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            val operator = FirebaseAuth.getInstance().currentUser
+                                                            if (operator == null || adminBusy) { adminMessage = "Sesi admin tidak tersedia."; return@OutlinedButton }
+                                                            adminBusy = true
+                                                            val db = FirebaseFirestore.getInstance()
+                                                            val reqRef = db.collection("vip_payment_requests").document(id)
+                                                            db.runTransaction { tx ->
+                                                                val req = tx.get(reqRef)
+                                                                check(req.exists() && req.getString("status") == "PENDING_REVIEW") { "Permintaan uji sudah diproses." }
+                                                                check(req.getString("transferReference").orEmpty().trim().equals("test", ignoreCase = true)) { "Tombol simulasi hanya untuk referensi TEST." }
+                                                                val uid = req.getString("uid") ?: error("UID pelanggan tidak valid.")
+                                                                val plan = req.getString("plan") ?: error("Paket tidak valid.")
+                                                                val amount = req.getLong("amountIdr") ?: 0L
+                                                                check(plan == "VIP+ Mingguan (7 hari)" && amount == 15000L) { "Simulasi ini khusus paket Mingguan Rp15.000." }
+                                                                val memberRef = db.collection("vip_members").document(uid)
+                                                                check(tx.get(memberRef).exists()) { "Profil pelanggan belum ada." }
+                                                                val now = com.google.firebase.Timestamp.now()
+                                                                val expires = com.google.firebase.Timestamp(java.util.Date(now.toDate().time + 7L * 86400000L))
+                                                                tx.update(memberRef, mapOf("membershipStatus" to "ACTIVE", "membershipPlan" to "VIP+ Mingguan (7 hari)", "startedAt" to now, "expiresAt" to expires, "testMode" to true, "testPaymentRequestId" to id, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                                                null
+                                                            }.addOnSuccessListener {
+                                                                adminBusy = false
+                                                                adminMessage = "SIMULASI BERHASIL: akun VIP uji aktif 7 hari. Permintaan pembayaran tetap MENUNGGU VERIFIKASI."
+                                                            }.addOnFailureListener { e ->
+                                                                adminBusy = false
+                                                                adminMessage = "Simulasi gagal: ${e.localizedMessage}"
+                                                            }
+                                                        },
+                                                        enabled = !adminBusy,
+                                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                                    ) { Text(mAsistenUiText("SIMULASI AKTIFKAN VIP 7 HARI (BUKAN PEMBAYARAN)", isEnglish), fontSize = 9.sp) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text("DATA KEANGGOTAAN (maks. 100 akun)", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        if (adminVipRows.isEmpty()) {
+                            Text("Belum ada data atau data belum dimuat.", color = Muted, fontSize = 10.sp)
+                        } else {
+                            adminVipRows.forEach { item ->
+                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                    Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
+                                }
+                            }
+                        }
+                        Text("RIWAYAT PEMBAYARAN (maks. 100 transaksi)", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        if (adminPaymentRows.isEmpty()) {
+                            Text("Belum ada riwayat pembayaran.", color = Muted, fontSize = 10.sp)
+                        } else {
+                            adminPaymentRows.forEach { item ->
+                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                    Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
+                                }
+                            }
+                        }
+                        Text("NOTIFIKASI & JEJAK PERUBAHAN", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        if (adminAuditEvents.isEmpty()) {
+                            Text("Belum ada perubahan administrasi baru sejak panel admin dibuka.", color = Muted, fontSize = 10.sp)
+                        } else {
+                            adminAuditEvents.forEach { event ->
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Text("•", color = Color(0xFFFFC66D), fontSize = 12.sp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(event, color = Color.White, fontSize = 10.sp, lineHeight = 14.sp)
+                                }
+                            }
+                        }
+                        if (adminMessage.isNotBlank()) {
+                            Text(adminMessage, color = Muted, fontSize = 9.sp)
+                        }
+                        Text(
+                            "Notifikasi dipantau saat akun admin sedang membuka aplikasi. Daftar menampilkan maksimal 100 akun dan 100 transaksi terbaru; angka ringkasan dihitung melalui agregasi Firestore.",
+                            color = Muted,
+                            fontSize = 9.sp,
+                            lineHeight = 13.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    OutlinedButton(
+                        onClick = { showAdminPanel = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                    ) {
+                        Text("TUTUP PANEL ADMIN", fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+        if (showVipPlus) {
+            AlertDialog(
+                onDismissRequest = { showVipPlus = false },
+                containerColor = Panel,
+                title = {
+                    Text(
+                        "KEANGGOTAAN VIP",
+                        color = Cyan,
+                        fontWeight = FontWeight.ExtraBold,
+                        style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = maxHeight * 0.72f)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        
+                        Text(
+                            "Pengalaman lebih nyaman, dengan dukungan untuk pengembangan M Asisten.",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 20.sp
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(mAsistenUiText("STATUS KEANGGOTAAN", isEnglish), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(if (googleAccountEmail.isBlank()) "Hubungkan akun Google untuk memulai" else googleAccountName + " • " + vipMembershipStatus.replace("VIP+", "VIP"), color = Color.White, fontSize = 11.sp)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(vipMembershipStatus.replace("VIP+", "VIP"), color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        if (googleAccountEmail.isBlank()) {
+                            Button(onClick = onGoogleSignIn, modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF202124))) {
+                                Text(mAsistenUiText("G   LANJUTKAN DENGAN GOOGLE", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text(mAsistenUiText("Akun: ", isEnglish) + googleAccountEmail, color = Muted, fontSize = 10.sp)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = onLogout,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A8A))
+                            ) {
+                                Text(mAsistenUiText("KELUAR AKUN", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.height(15.dp))
+                        Text(mAsistenUiText("KEUNTUNGAN VIP", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        listOf(
+                            "Latar layar beranda VIP dengan tampilan khusus",
+                            "Sapaan dan panduan suara khusus VIP saat widget digunakan",
+                            "Perintah suara untuk membuka aplikasi apa pun yang terpasang; penggunaan di dalam aplikasi tetap manual",
+                            "Widget mengambang dengan pilihan desain ikon premium",
+                            "Layanan berbasis kecerdasan buatan khusus VIP"
+                        ).forEach { benefit ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(mAsistenUiText("✓", isEnglish), color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                Spacer(Modifier.width(8.dp))
+                                Text(benefit, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(mAsistenUiText("PILIHAN PAKET", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(7.dp))
+                        listOf(
+                            "VIP+ Mingguan (7 hari)" to "Rp15.000",
+                            "VIP+ Bulanan (30 hari)" to "Rp50.000",
+                            "VIP+ Permanen" to "Rp750.000"
+                        ).forEach { (plan, price) ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .clickable { selectedVipPlan = plan },
+                                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(
+                                    containerColor = if (selectedVipPlan == plan) Color(0xFF164354) else Color(0xFF172B42)
+                                ),
+                                border = if (selectedVipPlan == plan) androidx.compose.foundation.BorderStroke(1.dp, Cyan) else null,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(plan.replace("VIP+", "VIP"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(price, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (isEnglish) "Current selection: ${selectedVipPlan.replace("VIP+", "VIP")}" else "Pilihan saat ini: ${selectedVipPlan.replace("VIP+", "VIP")}", color = Color.White, fontSize = 11.sp)
+                        Spacer(Modifier.height(12.dp))
+                        if (!showVipPaymentDetails) {
+                            Button(
+                                onClick = { showVipPaymentDetails = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    if (isEnglish) "BUY VIP NOW" else "BELI VIP SEKARANG",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        if (showVipPaymentDetails) {
+                        Text(mAsistenUiText("PEMBAYARAN TRANSFER BANK", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(7.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(mAsistenUiText("SeaBank", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(5.dp))
+                                Text(mAsistenUiText("Nomor rekening", isEnglish), color = Muted, fontSize = 10.sp)
+                                Text(mAsistenUiText("901023118338", isEnglish), color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                Spacer(Modifier.height(5.dp))
+                                Text(mAsistenUiText("Nama penerima: M Asisten", isEnglish), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(mAsistenUiText("Nama pemilik rekening terdaftar: Muhamad Soleh", isEnglish), color = Muted, fontSize = 10.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
+                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(mAsistenUiText("BUKTI PEMBAYARAN", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                Text(mAsistenUiText("Siapkan bukti transfer yang jelas. Fitur lampiran langsung belum tersedia, jadi kirimkan foto atau PDF bukti transfer ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi.", isEnglish), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                            }
+                        }
+                        Card(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102B3B)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(mAsistenUiText("INFORMASI AKTIVASI VIP", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    mAsistenUiText(
+                                        "Setelah bukti pembayaran dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa pembayaran Anda. Jika bukti dan pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah hasil pemeriksaan admin menyatakan pembayaran valid. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com.",
+                                        isEnglish
+                                    ),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = payerName,
+                            onValueChange = { payerName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(mAsistenUiText("Nama pengirim sesuai rekening", isEnglish)) },
+                            singleLine = true,
+                            enabled = !paymentSubmitting,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Cyan,
+                                focusedLabelColor = Cyan,
+                                unfocusedBorderColor = Muted,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            )
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        OutlinedTextField(
+                            value = transferReference,
+                            onValueChange = { transferReference = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(mAsistenUiText("Nomor referensi transfer (opsional)", isEnglish)) },
+                            singleLine = true,
+                            enabled = !paymentSubmitting,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Cyan,
+                                focusedLabelColor = Cyan,
+                                unfocusedBorderColor = Muted,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            )
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                val user = FirebaseAuth.getInstance().currentUser
+                                if (user == null) {
+                                    paymentSubmitMessage = "Hubungkan akun Google terlebih dahulu."
+                                } else if (payerName.trim().length < 2) {
+                                    paymentSubmitMessage = "Isi nama pengirim sesuai rekening sebelum mengirim konfirmasi."
+                                } else if (paymentSubmitting) {
+                                    // Abaikan ketukan berulang saat permintaan sedang dikirim.
+                                } else {
+                                    val amount = when (selectedVipPlan) {
+                                        "VIP+ Mingguan (7 hari)" -> 15000
+                                        "VIP+ Bulanan (30 hari)" -> 50000
+                                        "VIP+ Permanen" -> 750000
+                                        else -> 750000
+                                    }
+                                    paymentSubmitting = true
+                                    paymentSubmitMessage = "Mengirim konfirmasi..."
+                                    val request = hashMapOf<String, Any>(
+                                        "uid" to user.uid,
+                                        "email" to (user.email ?: ""),
+                                        "displayName" to (user.displayName ?: ""),
+                                        "plan" to selectedVipPlan,
+                                        "amountIdr" to amount,
+                                        "paymentMethod" to "SEABANK_TRANSFER",
+                                        "bankName" to "SeaBank",
+                                        "accountNumber" to "901023118338",
+                                        "accountBrandName" to "M Asisten",
+                                        "registeredAccountHolder" to "Muhamad Soleh",
+                                        "payerName" to payerName.trim(),
+                                        "transferReference" to transferReference.trim(),
+                                        "status" to "PENDING_REVIEW",
+                                        "createdAt" to FieldValue.serverTimestamp()
+                                    )
+                                    FirebaseFirestore.getInstance()
+                                        .collection("vip_payment_requests")
+                                        .add(request)
+                                        .addOnSuccessListener {
+                                            paymentSubmitting = false
+                                            paymentSubmitMessage = "Konfirmasi berhasil dikirim. Status: MENUNGGU VERIFIKASI ADMIN. VIP belum aktif."
+                                            MAsistenNotifications.post(
+                                                notificationContext,
+                                                4400,
+                                                "Konfirmasi pembayaran terkirim",
+                                                "Konfirmasi transfer Anda sudah diterima dan menunggu pemeriksaan admin. VIP belum aktif."
+                                            )
+                                            payerName = ""
+                                            transferReference = ""
+                                        }
+                                        .addOnFailureListener { error ->
+                                            paymentSubmitting = false
+                                            paymentSubmitMessage = "Gagal mengirim konfirmasi: " + (error.localizedMessage ?: "Periksa koneksi dan aturan keamanan peladen.")
+                                        }
+                                }
+                            },
+                            enabled = !paymentSubmitting && googleAccountEmail.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Cyan,
+                                contentColor = Navy,
+                                disabledContainerColor = Color(0xFF26384A),
+                                disabledContentColor = Muted
+                            )
+                        ) {
+                            if (paymentSubmitting) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Navy)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(mAsistenUiText("KIRIM KONFIRMASI TRANSFER", isEnglish), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (paymentSubmitMessage.isNotBlank()) {
+                            Spacer(Modifier.height(7.dp))
+                            Text(paymentSubmitMessage, color = if (paymentSubmitMessage.contains("berhasil")) Cyan else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                        }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val user = FirebaseAuth.getInstance().currentUser
+                                if (user == null) {
+                                    paymentSubmitMessage = "Hubungkan akun Google untuk melihat riwayat."
+                                } else if (!historyLoading) {
+                                    historyLoading = true
+                                    FirebaseFirestore.getInstance()
+                                        .collection("vip_payment_requests")
+                                        .whereEqualTo("uid", user.uid)
+                                        .get()
+                                        .addOnSuccessListener { snapshot ->
+                                            paymentHistory = snapshot.documents
+                                                .sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }
+                                                .map { doc ->
+                                                    val plan = doc.getString("plan") ?: "Paket VIP"
+                                                    val status = when (doc.getString("status")) {
+                                                        "PENDING_REVIEW" -> "MENUNGGU VERIFIKASI"
+                                                        "VERIFIED" -> "TERVERIFIKASI"
+                                                        "REJECTED" -> "DITOLAK"
+                                                        else -> "STATUS TIDAK DIKENAL"
+                                                    }
+                                                    "${plan.replace("VIP+", "VIP")} • $status"
+                                                }
+                                            historyLoading = false
+                                        }
+                                        .addOnFailureListener { error ->
+                                            historyLoading = false
+                                            paymentSubmitMessage = "Riwayat belum dapat dimuat: " + (error.localizedMessage ?: "Periksa koneksi.")
+                                        }
+                                }
+                            },
+                            enabled = !historyLoading && googleAccountEmail.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                        ) {
+                            Text(if (historyLoading) "MEMUAT RIWAYAT..." else "RIWAYAT TRANSAKSI", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        paymentHistory.forEach { item ->
+                            Text(mAsistenUiText("• $item", isEnglish), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 3.dp))
+                        }
+                        Text(
+                            "Langkah: pilih paket, transfer sesuai nominal, lalu kirim konfirmasi dengan nama pengirim. Nomor referensi membantu pencocokan transaksi. Ini belum mengunggah bukti transfer. Permintaan akan berstatus menunggu pemeriksaan admin; VIP hanya diaktifkan setelah pembayaran diverifikasi dan status keanggotaan diperbarui oleh server. Jangan mengirim data rahasia seperti PIN, OTP, atau kata sandi.",
+                            color = Muted,
+                            fontSize = 10.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    OutlinedButton(
+                        onClick = { showVipPlus = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Cyan),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(mAsistenUiText("TUTUP", isEnglish), color = Cyan, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+    }
+}
+
+
