@@ -394,6 +394,12 @@ private fun saveAdminToken(uid: String, token: String) {
 
 class MainActivity : ComponentActivity() {
 
+    override fun onResume() {
+        super.onResume()
+        MAsistenInAppUpdater.resumeCompletedDownload(this)
+        MAsistenInAppUpdater.installPending(this, requestPermission = false)
+    }
+
     private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
     private var isAuthenticated by mutableStateOf(false)
     private var isGoogleSignInLoading by mutableStateOf(false)
@@ -987,7 +993,7 @@ class MainActivity : ComponentActivity() {
                 val admin = token.claims["admin"] == true
                 isAdminAccount = admin
                 if (admin) {
-                    vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                    vipMembershipStatus = "VIP AKTIF • ADMIN"
                     activateVerifiedVip(true, 0L, true)
                 } else {
                     FirebaseFirestore.getInstance()
@@ -999,21 +1005,13 @@ class MainActivity : ComponentActivity() {
                             val active = member.getString("membershipStatus") == "ACTIVE" &&
                                 (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                             if (active) {
-                                vipMembershipStatus = "VIP+ AKTIF"
+                                vipMembershipStatus = "VIP AKTIF"
                                 activateVerifiedVip(true, expiresAt, false)
                             } else {
+                                // Trial otomatis dinonaktifkan: akun tanpa VIP selalu memakai mode Standar.
                                 VipEntitlementCache.clear(this, userUid)
-                                resolveTrialEntitlement(userUid, true) { trialActive, _ ->
-                                    if (trialActive) {
-                                        vipMembershipStatus = "TRIAL AKTIF"
-                                        showStandardAdThen {
-                                            startWidgetService(FloatingVoiceService.MODE_VIP)
-                                        }
-                                    } else {
-                                        vipMembershipStatus = "PAKET STANDAR"
-                                        activateVerifiedVip(false, 0L, false)
-                                    }
-                                }
+                                vipMembershipStatus = "PAKET STANDAR"
+                                activateVerifiedVip(false, 0L, false)
                             }
                         }
                         .addOnFailureListener { useOfflineEntitlement() }
@@ -1407,6 +1405,7 @@ private fun MLauncherHome(
     }
     // Fondasi visual VIP: hitam obsidian, emas hangat, dan panel berlapis.
     // Warna premium hanya diterapkan ketika keanggotaan VIP terverifikasi.
+    val updateContext = LocalContext.current
     val premiumGold = Color(0xFFFFD36A)
     val premiumBorder = Color(0xFFC69A45)
     val premiumPanel = Color(0xFF17130D)
@@ -1649,6 +1648,8 @@ private fun MLauncherHome(
                 }
             }
 
+            var updateStatus by remember { mutableStateOf("Pembaruan aplikasi diperiksa melalui GitHub.") }
+            var updateBusy by remember { mutableStateOf(false) }
             var showStandardApps by remember { mutableStateOf(false) }
             var showVipApps by remember { mutableStateOf(false) }
             var showPrivacyPolicy by remember { mutableStateOf(false) }
@@ -1736,6 +1737,37 @@ private fun MLauncherHome(
                     Text(mAsistenUiText("WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, dan aplikasi lain yang tersedia di ponsel.", isEnglish), color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
                     Spacer(Modifier.height(8.dp))
                     }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = if (isVipPlus) premiumPanelRaised else Color(0xFF102238)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(mAsistenUiText("PEMBARUAN M ASISTEN", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(mAsistenUiText("Periksa versi terbaru dan pasang langsung dari aplikasi.", isEnglish), color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            updateBusy = true
+                            MAsistenInAppUpdater.checkAndInstall(updateContext) { status ->
+                                updateStatus = status
+                                updateBusy = status.startsWith("Memeriksa")
+                            }
+                        },
+                        enabled = !updateBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
+                    ) {
+                        Text(if (updateBusy) mAsistenUiText("MEMERIKSA...", isEnglish) else mAsistenUiText("PERIKSA PEMBARUAN", isEnglish), fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(updateStatus, color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
                 }
             }
 

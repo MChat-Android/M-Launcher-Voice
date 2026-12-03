@@ -16,8 +16,8 @@ android {
         applicationId = "com.m.launchervoice"
         minSdk = 23
         targetSdk = 35
-        versionCode = 35
-        versionName = "2.42"
+        versionCode = 63
+        versionName = "3.1"
     }
 
     signingConfigs {
