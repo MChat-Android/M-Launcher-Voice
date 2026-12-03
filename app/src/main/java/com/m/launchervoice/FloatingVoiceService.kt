@@ -853,16 +853,23 @@ class FloatingVoiceService : Service() {
     }
 
     private fun isWakeWord(text: String): Boolean {
-        val normalized = text.lowercase(Locale("id", "ID"))
+        val words = text.lowercase(Locale("id", "ID"))
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        return normalized == "hallo m" ||
-            normalized == "halo m" ||
-            normalized == "hello m" ||
-            normalized == "hallo em" ||
-            normalized == "halo em" ||
-            normalized == "hello em"
+            .split(" ")
+            .filter { it.isNotBlank() }
+
+        if (words.size !in 2..4) return false
+        val wakeAliases = setOf("halo", "hallo", "hello", "helo")
+        val nameAliases = setOf("m", "em", "emm")
+        // Speech Services kadang menulis "M" sebagai "em" atau sedikit
+        // mengubah ejaan kata Hallo. Tetap wajib mendeteksi kedua unsur.
+        val wakeIndex = words.indexOfFirst { it in wakeAliases }
+        if (wakeIndex < 0) return false
+        return words.indices.any { index ->
+            index > wakeIndex && index - wakeIndex <= 2 && words[index] in nameAliases
+        }
     }
 
     private fun scheduleWakeWordListening(delayMs: Long = 800L) {
@@ -926,7 +933,7 @@ class FloatingVoiceService : Service() {
                                 SpeechRecognizer.ERROR_NETWORK,
                                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
                                 SpeechRecognizer.ERROR_NO_MATCH,
-                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 900L
+                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 1300L
                                 else -> 1800L
                             }
 
@@ -968,12 +975,13 @@ class FloatingVoiceService : Service() {
                         if (speechRecognizer !== recognizer) return
                         listening = false
                         val wasAwaitingWakeWord = awaitingWakeWord
-                        val words = results?.getStringArrayList(
+                        val candidates = results?.getStringArrayList(
                             SpeechRecognizer.RESULTS_RECOGNITION
-                        )?.firstOrNull()
+                        ).orEmpty().filter { it.isNotBlank() }
+                        val words = candidates.firstOrNull()
 
                         if (wasAwaitingWakeWord) {
-                            if (!words.isNullOrBlank() && isWakeWord(words)) {
+                            if (candidates.any { isWakeWord(it) }) {
                                 resetVipIdleTimeout()
                                 awaitingWakeWord = false
                                 showMessage("Hallo M terdeteksi. Mode perintah suara aktif.", speak = false)
@@ -1026,7 +1034,12 @@ class FloatingVoiceService : Service() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, deviceLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, deviceLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                // Beri ruang hening lebih panjang agar akhir ucapan tidak cepat terpotong.
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
+                // Ambil beberapa kandidat supaya variasi transkripsi wake word tidak terlewat.
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
