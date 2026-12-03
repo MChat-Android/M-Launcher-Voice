@@ -42,6 +42,7 @@ object MAsistenInAppUpdater {
             return
         }
 
+        if (resumeExistingDownload(context, onStatus)) return
         onStatus("Memeriksa versi terbaru...")
         executor.execute {
             var connection: HttpURLConnection? = null
@@ -123,6 +124,48 @@ object MAsistenInAppUpdater {
             context.registerReceiver(downloadReceiver, filter)
         }
         receiverRegistered = true
+    }
+
+    private fun resumeExistingDownload(context: Context, onStatus: (String) -> Unit): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+        if (id < 0L) return false
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) {
+                prefs.edit().remove(KEY_DOWNLOAD_ID).apply()
+                return false
+            }
+            val index = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val status = if (index >= 0) cursor.getInt(index) else -1
+            when (status) {
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_RUNNING,
+                DownloadManager.STATUS_PAUSED -> {
+                    onStatus("Unduhan pembaruan masih berlangsung. Tunggu hingga selesai.")
+                    return true
+                }
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    val uri = manager.getUriForDownloadedFile(id)
+                    if (uri != null) {
+                        prefs.edit().putString(KEY_PENDING_URI, uri.toString()).apply()
+                        if (installPending(context, requestPermission = true)) onStatus("Pemasang Android dibuka.")
+                        else onStatus("Unduhan selesai. Izinkan pemasangan aplikasi dari sumber ini.")
+                    } else {
+                        onStatus("Unduhan selesai, tetapi berkas tidak dapat dibaca. Coba periksa pembaruan lagi.")
+                    }
+                    return true
+                }
+                DownloadManager.STATUS_FAILED -> {
+                    prefs.edit().remove(KEY_DOWNLOAD_ID).apply()
+                    return false
+                }
+                else -> {
+                    onStatus("Status unduhan sedang diperiksa. Coba lagi sebentar.")
+                    return true
+                }
+            }
+        }
     }
 
     private fun handleCompletedDownload(context: Context, id: Long) {
