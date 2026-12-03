@@ -805,11 +805,22 @@ class FloatingVoiceService : Service() {
                     object : android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(id: String?) {}
                         override fun onDone(id: String?) {
-                            if (id == utteranceId) handler.post { startVoiceRecognition() }
+                            if (id == utteranceId) handler.post {
+                                if (vipMode && serviceInitialized) {
+                                    // Setelah jawaban wake-word selesai, tahap berikutnya selalu perintah.
+                                    awaitingWakeWord = false
+                                    startVoiceRecognition()
+                                }
+                            }
                         }
                         @Deprecated("Deprecated in Java")
                         override fun onError(id: String?) {
-                            if (id == utteranceId) handler.post { startVoiceRecognition() }
+                            if (id == utteranceId) handler.post {
+                                if (vipMode && serviceInitialized) {
+                                    awaitingWakeWord = false
+                                    startVoiceRecognition()
+                                }
+                            }
                         }
                     }
                 )
@@ -893,20 +904,36 @@ class FloatingVoiceService : Service() {
                     }
 
                     override fun onError(error: Int) {
+                        // Abaikan callback recognizer lama yang datang terlambat setelah sesi baru dimulai.
+                        if (speechRecognizer !== recognizer) return
                         listening = false
                         val wasWaitingForWakeWord = awaitingWakeWord
                         if (vipMode && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                            awaitingWakeWord = true
-                            showMessage("Menunggu panggilan Hallo M...", speak = false)
                             val retryDelay = when (error) {
                                 SpeechRecognizer.ERROR_AUDIO -> 1800L
                                 SpeechRecognizer.ERROR_NETWORK,
                                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
                                 SpeechRecognizer.ERROR_NO_MATCH,
                                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 900L
-                                else -> 2500L
+                                else -> 1800L
                             }
-                            resumeVipWakeWordListening(retryDelay)
+
+                            if (wasWaitingForWakeWord) {
+                                // Error saat standby: tetap menunggu kata pemicu.
+                                awaitingWakeWord = true
+                                showMessage("Menunggu panggilan Hallo M...", speak = false)
+                                resumeVipWakeWordListening(retryDelay)
+                            } else {
+                                // Error setelah sapaan: tetap pada tahap mendengarkan perintah.
+                                // Jangan memaksa pengguna mengucapkan Hallo M untuk kedua kalinya.
+                                awaitingWakeWord = false
+                                showMessage("Tidak terdengar perintah. Silakan ucapkan perintah.", speak = false)
+                                handler.postDelayed({
+                                    if (vipMode && serviceInitialized && !listening && !awaitingWakeWord) {
+                                        startVoiceRecognition()
+                                    }
+                                }, retryDelay)
+                            }
                             return
                         }
 
@@ -925,6 +952,8 @@ class FloatingVoiceService : Service() {
                     }
 
                     override fun onResults(results: android.os.Bundle?) {
+                        // Hasil dari sesi lama tidak boleh mengubah tahap sesi yang lebih baru.
+                        if (speechRecognizer !== recognizer) return
                         listening = false
                         val wasAwaitingWakeWord = awaitingWakeWord
                         val words = results?.getStringArrayList(
