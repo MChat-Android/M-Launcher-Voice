@@ -63,10 +63,6 @@ private val Muted = Color(0xFF9DB2C9)
 
 private const val TEST_INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
 
-object MAsistenTrial {
-    const val DURATION_MS = 72L * 60L * 60L * 1000L
-}
-
 // Hak VIP+ yang sudah diverifikasi disimpan agar tetap tersedia tanpa internet.
 // Cache terikat ke UID dan tidak boleh melewati masa berlaku membership.
 object VipEntitlementCache {
@@ -588,92 +584,12 @@ class MainActivity : ComponentActivity() {
                 val active = status == "ACTIVE" &&
                     (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                 VipEntitlementCache.save(this, uid, active, expiresAt, false)
-                if (active) {
-                    vipMembershipStatus = "VIP+ AKTIF"
-                } else {
-                    resolveTrialEntitlement(uid, false) { trialActive, _ ->
-                        vipMembershipStatus = if (trialActive) "TRIAL AKTIF" else "PAKET STANDAR"
-                    }
-                }
+                vipMembershipStatus = if (active) "VIP+ AKTIF" else "PAKET STANDAR"
             }
             .addOnFailureListener {
                 val cached = VipEntitlementCache.isActive(this, uid)
                 vipMembershipStatus = if (cached) "VIP+ AKTIF • OFFLINE" else "PAKET STANDAR"
             }
-    }
-
-    private fun currentTrialDeviceId(): String {
-        return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-            .orEmpty()
-            .takeIf { it.matches(Regex("^[A-Za-z0-9_-]{16,64}$")) }
-            .orEmpty()
-    }
-
-    private fun resolveTrialEntitlement(
-        uid: String,
-        startIfMissing: Boolean,
-        callback: (Boolean, Long) -> Unit
-    ) {
-        val deviceId = currentTrialDeviceId()
-        if (deviceId.isBlank()) {
-            callback(false, 0L)
-            return
-        }
-
-        val db = FirebaseFirestore.getInstance()
-        val trialRef = db.collection("trial_entitlements").document(uid)
-
-        fun deliver(snapshot: com.google.firebase.firestore.DocumentSnapshot) {
-            val storedDeviceId = snapshot.getString("deviceId").orEmpty()
-            val startedAt = snapshot.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-            val expiresAt = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
-            val active = snapshot.exists() &&
-                storedDeviceId == deviceId &&
-                expiresAt > System.currentTimeMillis()
-            callback(active, expiresAt)
-        }
-
-        trialRef.get(com.google.firebase.firestore.Source.SERVER)
-            .addOnSuccessListener { existing ->
-                if (existing.exists()) {
-                    deliver(existing)
-                } else if (!startIfMissing) {
-                    callback(false, 0L)
-                } else {
-                    val deviceRef = db.collection("trial_devices").document(deviceId)
-                    deviceRef.get(com.google.firebase.firestore.Source.SERVER)
-                        .addOnSuccessListener { device ->
-                            if (device.exists()) {
-                                callback(false, 0L)
-                            } else {
-                                val batch = db.batch()
-                                batch.set(deviceRef, mapOf(
-                                    "deviceId" to deviceId,
-                                    "startedAt" to FieldValue.serverTimestamp()
-                                ))
-                                batch.set(trialRef, mapOf(
-                                    "uid" to uid,
-                                    "deviceId" to deviceId,
-                                    "startedAt" to FieldValue.serverTimestamp()
-                                ))
-                                batch.commit()
-                                    .addOnSuccessListener {
-                                        trialRef.get(com.google.firebase.firestore.Source.SERVER)
-                                            .addOnSuccessListener { created -> deliver(created) }
-                                            .addOnFailureListener { callback(false, 0L) }
-                                    }
-                                    .addOnFailureListener {
-                                        // A competing account/device claim wins; never restart the trial.
-                                        trialRef.get(com.google.firebase.firestore.Source.SERVER)
-                                            .addOnSuccessListener { raced -> deliver(raced) }
-                                            .addOnFailureListener { callback(false, 0L) }
-                                    }
-                            }
-                        }
-                        .addOnFailureListener { callback(false, 0L) }
-                }
-            }
-            .addOnFailureListener { callback(false, 0L) }
     }
 
     private val permissionLauncher =
@@ -1009,17 +925,8 @@ class MainActivity : ComponentActivity() {
                                 vipMembershipStatus = "VIP AKTIF"
                                 activateVerifiedVip(true, expiresAt, false)
                             } else {
-                                // Trial 72 jam adalah hak VIP sementara, bukan paket Standar.
-                                // Periksa dokumen dan ikatan perangkat yang sama seperti saat login.
-                                resolveTrialEntitlement(userUid, false) { trialActive, trialExpiresAt ->
-                                    if (trialActive) {
-                                        vipMembershipStatus = "TRIAL AKTIF"
-                                        activateVerifiedVip(true, trialExpiresAt, false)
-                                    } else {
-                                        vipMembershipStatus = "PAKET STANDAR"
-                                        activateVerifiedVip(false, 0L, false)
-                                    }
-                                }
+                                vipMembershipStatus = "PAKET STANDAR"
+                                activateVerifiedVip(false, 0L, false)
                             }
                         }
                         .addOnFailureListener { useOfflineEntitlement() }
@@ -1252,8 +1159,7 @@ private fun MLauncherHome(
     val Panel = Color(0xFF111F32)
     val Cyan = Color(0xFF35D6E8)
     val Muted = Color(0xFF9DB2C9)
-    val isVipPlus = vipMembershipStatus.startsWith("VIP+ AKTIF") ||
-        vipMembershipStatus.startsWith("TRIAL AKTIF")
+    val isVipPlus = vipMembershipStatus.startsWith("VIP")
     val notificationContext = LocalContext.current
 
     // Pantau perubahan status VIP dan pembayaran akun ini selama beranda terbuka.
