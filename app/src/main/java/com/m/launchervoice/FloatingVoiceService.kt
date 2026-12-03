@@ -1436,23 +1436,42 @@ class FloatingVoiceService : Service() {
             text.contains("pengaturan") || text.contains("setelan") ||
             text.contains("settings") || text.contains("phone settings") ||
             text.contains("aksesibilitas") ||
-            text == "keyboard" || text == "atur keyboard" || text == "buka keyboard" ||
+            (text.contains("keyboard") && !(
+                text.contains("nama keyboard") || text.contains("keyboard utama") ||
+                text.contains("keyboard default") || text.contains("keyboard yang digunakan") ||
+                text.contains("cek keyboard") || text == "default keyboard"
+            )) ||
+            (text.contains("papan ketik") && !text.contains("papan ketik hp")) ||
             text == "akun" || text == "atur akun" || text == "buka akun" ||
             text == "lokasi" || text == "atur lokasi" || text == "buka lokasi" ||
-            text == "gps" || text == "buka gps" ||
+            text == "gps" || text == "buka gps" || text == "location" ||
             text == "buka opsi pengembang" || text == "opsi pengembang" ||
             text == "buka mode developer" || text == "mode developer" ||
+            text == "developer options hp" ||
             text == "buka tentang ponsel" || text == "tentang ponsel" ||
             text == "tentang hp" || text == "about phone" ||
             text == "buka info perangkat" ||
             text == "buka kelola aplikasi" || text == "kelola aplikasi" ||
             text == "buka daftar aplikasi terpasang" ||
-            text == "buka penggunaan data" || text == "penggunaan data" ||
-            text == "cek pemakaian data internet" || text == "cek penggunaan kuota" ||
-            text == "atur pemakaian kuota internet" ||
+            text.contains("penggunaan data") || text.contains("pemakaian data") ||
+            text.contains("penggunaan kuota") ||
+            text.contains("akses penggunaan") || text.contains("usage access") ||
+            text == "atur keamanan perangkat" || text == "buka keamanan android" ||
+            text == "atur privasi perangkat" || text == "buka privasi android" ||
+            text == "atur tanggal dan jam" || text == "ubah jam dan tanggal hp" ||
+            text.contains("kelola penyimpanan") || text == "atur ruang penyimpanan" ||
             text == "atur penghemat baterai" ||
             text == "buka pengaturan hemat daya" ||
             text == "buka pengaturan penghemat baterai" ||
+            text == "atur nada dering hp" ||
+            text == "ubah keyboard hp" || text == "ganti keyboard hp" ||
+            text == "atur keyboard hp" ||
+            (text.contains("airplane") && !(
+                text.contains("status") || text.contains("cek") ||
+                text.contains("aktif") || text.contains("mati")
+            )) ||
+            (text.contains("flight mode") && !text.contains("status") &&
+                !text.contains("cek")) ||
             text == "buka info aplikasi m" ||
             text == "info aplikasi m launcher voice" ||
             text == "izin aplikasi m launcher voice" ||
