@@ -3,12 +3,6 @@ name: Build M Launcher Voice
 
 on:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "Terbitkan APK sebagai GitHub Release hanya jika diminta"
-        required: false
-        type: boolean
-        default: false
   pull_request:
     branches:
       - main
@@ -220,28 +214,10 @@ jobs:
           path: masisten.apk
           if-no-files-found: error
 
-  cleanup-unrequested-releases:
-    # One-time rollback for releases created by the previous automatic-publish rule.
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Cleanup accidental auto-published releases'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Remove only the three accidental public releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for tag in v3.1-621 v3.1-622 v3.1-623; do
-            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
-            fi
-          done
-
   publish-release:
     needs: build
-    # Build and upload artifacts automatically; public release requires an explicit manual opt-in.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    # Keep the in-app updater supplied from the latest successful main build.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     env:
       VERSION_CODE: ${{ needs.build.outputs.version_code }}
