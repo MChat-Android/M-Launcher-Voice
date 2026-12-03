@@ -10,10 +10,12 @@ android {
 
     defaultConfig {
         applicationId = "com.m.launchervoice"
-        minSdk = 23
+        // The supported device baseline is Android 12 and newer.
+        minSdk = 31
         targetSdk = 35
-        versionCode = 36
-        versionName = "3.0"
+        // Incremented so this foundation build can update the previous installed app.
+        versionCode = 37
+        versionName = "3.1"
     }
 
     signingConfigs {
