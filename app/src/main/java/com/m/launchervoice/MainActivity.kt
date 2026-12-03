@@ -390,11 +390,35 @@ private fun saveAdminToken(uid: String, token: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var vipExpiryLogoutInProgress = false
+    private val vipExpiryHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val vipExpiryCheck = object : Runnable {
+        override fun run() {
+            val user = FirebaseAuth.getInstance().currentUser
+            if (user != null && !isAdminAccount) {
+                val expiresAt = VipEntitlementCache.expiry(this@MainActivity, user.uid)
+                if (expiresAt > 0L && System.currentTimeMillis() >= expiresAt) {
+                    vipExpiryLogoutInProgress = true
+                    VipEntitlementCache.clear(this@MainActivity, user.uid)
+                    signOutAccount()
+                    return
+                }
+            }
+            vipExpiryHandler.postDelayed(this, 15_000L)
+        }
+    }
 
     override fun onResume() {
         super.onResume()
         MAsistenInAppUpdater.resumeCompletedDownload(this)
         MAsistenInAppUpdater.installPending(this, requestPermission = false)
+        vipExpiryHandler.removeCallbacks(vipExpiryCheck)
+        vipExpiryCheck.run()
+    }
+
+    override fun onDestroy() {
+        vipExpiryHandler.removeCallbacks(vipExpiryCheck)
+        super.onDestroy()
     }
 
     private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
@@ -802,8 +826,14 @@ class MainActivity : ComponentActivity() {
             googleAccountName = ""
             googleAccountEmail = ""
             vipMembershipStatus = "BELUM AKTIF"
+            vipMembershipPlan = ""
             isAdminAccount = false
-            message = "Akun berhasil keluar. Silakan masuk dengan akun lain."
+            message = if (vipExpiryLogoutInProgress) {
+                vipExpiryLogoutInProgress = false
+                "Masa aktif VIP telah berakhir. Silakan login kembali."
+            } else {
+                "Akun berhasil keluar. Silakan masuk dengan akun lain."
+            }
         }
 
         if (currentUser != null && isAdminAccount) {
