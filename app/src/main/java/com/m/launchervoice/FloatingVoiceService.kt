@@ -49,8 +49,6 @@ class FloatingVoiceService : Service() {
     private var serviceInitialized = false
     private var modeVerificationRequest = 0
     private var membershipListener: com.google.firebase.firestore.ListenerRegistration? = null
-    private var trialListener: com.google.firebase.firestore.ListenerRegistration? = null
-    private var trialExpiryRunnable: Runnable? = null
     private lateinit var windowManager: WindowManager
     private lateinit var container: FrameLayout
     private lateinit var micButton: View
@@ -184,18 +182,8 @@ class FloatingVoiceService : Service() {
                 val expiresAt = member.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                 val vipActive = member.getString("membershipStatus") == "ACTIVE" &&
                     (expiresAt == 0L || expiresAt > System.currentTimeMillis())
-                if (vipActive) {
-                    trialListener?.remove()
-                    trialListener = null
-                    trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                    trialExpiryRunnable = null
-                    VipEntitlementCache.save(this, uid, true, expiresAt, false)
-                    configureMode(true)
-                } else {
-                    // VIP berbayar tidak aktif: verifikasi Trial 72 jam sebelum memilih Standar.
-                    // Jangan menghapus cache atau menurunkan mode sebelum Trial diperiksa.
-                    verifyTrialEntitlement(uid, verificationId)
-                }
+                VipEntitlementCache.save(this, uid, vipActive, expiresAt, false)
+                configureMode(vipActive)
             }
             .addOnFailureListener {
                 if (verificationId == modeVerificationRequest) {
@@ -203,70 +191,6 @@ class FloatingVoiceService : Service() {
                     configureMode(cached)
                 }
             }
-    }
-
-    private fun currentTrialDeviceId(): String {
-        return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
-    }
-
-    private fun verifyTrialEntitlement(uid: String, verificationId: Int) {
-        FirebaseFirestore.getInstance()
-            .collection("trial_entitlements")
-            .document(uid)
-            .get(com.google.firebase.firestore.Source.SERVER)
-            .addOnSuccessListener { trial ->
-                if (verificationId != modeVerificationRequest) return@addOnSuccessListener
-                val deviceId = currentTrialDeviceId()
-                val storedDeviceId = trial.getString("deviceId").orEmpty()
-                val startedAt = trial.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-                val expiresAt = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
-                val trialActive = trial.exists() &&
-                    deviceId.isNotBlank() &&
-                    storedDeviceId == deviceId &&
-                    expiresAt > System.currentTimeMillis()
-                if (trialActive) {
-                    configureMode(true)
-                    watchTrialEntitlement(uid, expiresAt)
-                } else {
-                    trialListener?.remove()
-                    trialListener = null
-                    trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                    trialExpiryRunnable = null
-                    configureMode(false)
-                }
-            }
-            .addOnFailureListener {
-                // A network error is not proof that an already-running trial has expired.
-                if (verificationId == modeVerificationRequest && !vipMode) {
-                    configureMode(false)
-                }
-            }
-    }
-
-    private fun watchTrialEntitlement(uid: String, expiresAt: Long) {
-        trialListener?.remove()
-        trialListener = FirebaseFirestore.getInstance()
-            .collection("trial_entitlements")
-            .document(uid)
-            .addSnapshotListener { snapshot, error ->
-                if (error == null && snapshot != null && !snapshot.metadata.isFromCache) {
-                    val deviceId = currentTrialDeviceId()
-                    val storedDeviceId = snapshot.getString("deviceId").orEmpty()
-                    val startedAt = snapshot.getTimestamp("startedAt")?.toDate()?.time ?: 0L
-                    val latestExpiry = if (startedAt > 0L) startedAt + MAsistenTrial.DURATION_MS else 0L
-                    if (!snapshot.exists() || storedDeviceId != deviceId ||
-                        latestExpiry <= System.currentTimeMillis()) {
-                        verifyRegularVip(uid, modeVerificationRequest)
-                    }
-                }
-            }
-
-        trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-        val expiryCheck = Runnable {
-            verifyRegularVip(uid, modeVerificationRequest)
-        }
-        trialExpiryRunnable = expiryCheck
-        handler.postDelayed(expiryCheck, (expiresAt - System.currentTimeMillis()).coerceAtLeast(0L))
     }
 
     // Mode Standar dan VIP+ memakai siklus hidup terpisah.
@@ -294,10 +218,6 @@ class FloatingVoiceService : Service() {
         } else {
             membershipListener?.remove()
             membershipListener = null
-            trialListener?.remove()
-            trialListener = null
-            trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-            trialExpiryRunnable = null
         }
 
         createOverlay()
@@ -361,10 +281,6 @@ class FloatingVoiceService : Service() {
         releaseVipWakeLock()
         membershipListener?.remove()
         membershipListener = null
-        trialListener?.remove()
-        trialListener = null
-        trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-        trialExpiryRunnable = null
         try { speechRecognizer?.cancel() } catch (_: Exception) {}
         try { speechRecognizer?.destroy() } catch (_: Exception) {}
         speechRecognizer = null
@@ -422,7 +338,7 @@ class FloatingVoiceService : Service() {
             .document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) {
-                    // Gangguan jaringan bukan bukti bahwa VIP atau Trial telah berakhir.
+                    // Gangguan jaringan bukan bukti bahwa keanggotaan VIP telah berakhir.
                     return@addSnapshotListener
                 }
 
@@ -430,16 +346,12 @@ class FloatingVoiceService : Service() {
                 val vipStillActive = snapshot.getString("membershipStatus") == "ACTIVE" &&
                     (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                 if (vipStillActive) {
-                    trialListener?.remove()
-                    trialListener = null
-                    trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                    trialExpiryRunnable = null
                     VipEntitlementCache.save(this, uid, true, expiresAt, false)
                 } else if (!snapshot.metadata.isFromCache) {
-                    // VIP berakhir: periksa hak Trial 72 jam sebelum kembali ke Standar.
+                    // VIP berakhir: hapus hak VIP dan kembali ke mode Standar.
                     VipEntitlementCache.clear(this, uid)
                     handler.post {
-                        if (vipMode) verifyTrialEntitlement(uid, modeVerificationRequest)
+                        if (vipMode) configureMode(false)
                     }
                 }
             }
