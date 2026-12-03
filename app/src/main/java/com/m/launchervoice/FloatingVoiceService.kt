@@ -1456,7 +1456,7 @@ class FloatingVoiceService : Service() {
             text == "manajemen aplikasi hp" || text == "atur tampilan hp" ||
             text == "buka daftar aplikasi terpasang" ||
             text.contains("penggunaan data") || text.contains("pemakaian data") ||
-            text.contains("penggunaan kuota") ||
+            text.contains("penggunaan kuota") || text.contains("pemakaian kuota") ||
             text.contains("akses penggunaan") || text.contains("usage access") ||
             text == "atur keamanan perangkat" || text == "buka keamanan android" ||
             text == "atur privasi perangkat" || text == "buka privasi android" ||
@@ -1470,8 +1470,7 @@ class FloatingVoiceService : Service() {
             text == "ubah keyboard hp" || text == "ganti keyboard hp" ||
             text == "atur keyboard hp" ||
             text.contains("airplane") || text.contains("flight mode") ||
-            (text.contains("location") && !text.contains("status") &&
-                !text.contains("cek")) ||
+            text.contains("location") ||
             text == "buka info aplikasi m" ||
             text == "info aplikasi m launcher voice" ||
             text == "izin aplikasi m launcher voice" ||
