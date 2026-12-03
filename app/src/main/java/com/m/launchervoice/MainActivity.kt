@@ -1651,6 +1651,49 @@ private fun MLauncherHome(
             var updateStatus by remember { mutableStateOf("Pembaruan aplikasi diperiksa melalui GitHub.") }
             var updateBusy by remember { mutableStateOf(false) }
             var showStandardApps by remember { mutableStateOf(false) }
+
+            // Akses akun dan pembaruan ditempatkan di bagian atas agar selalu mudah ditemukan.
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = if (isVipPlus) premiumPanelRaised else Color(0xFF102238)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text(mAsistenUiText("AKUN M ASISTEN", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(googleAccountEmail.ifBlank { googleAccountName }, color = Color.White, fontSize = 11.sp)
+                    Text(vipMembershipStatus.replace("VIP+", "VIP"), color = Muted, fontSize = 10.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                updateBusy = true
+                                MAsistenInAppUpdater.checkAndInstall(updateContext) { status ->
+                                    updateStatus = status
+                                    updateBusy = status.startsWith("Memeriksa")
+                                }
+                            },
+                            enabled = !updateBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
+                        ) {
+                            Text(if (updateBusy) mAsistenUiText("MEMERIKSA...", isEnglish) else mAsistenUiText("UPDATE", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        OutlinedButton(
+                            onClick = onLogout,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A8A))
+                        ) {
+                            Text(mAsistenUiText("LOGOUT", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Text(updateStatus, color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             var showVipApps by remember { mutableStateOf(false) }
             var showPrivacyPolicy by remember { mutableStateOf(false) }
 
@@ -1737,37 +1780,6 @@ private fun MLauncherHome(
                     Text(mAsistenUiText("WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, dan aplikasi lain yang tersedia di ponsel.", isEnglish), color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
                     Spacer(Modifier.height(8.dp))
                     }
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = if (isVipPlus) premiumPanelRaised else Color(0xFF102238)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (isVipPlus) premiumBorder else Cyan)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(mAsistenUiText("PEMBARUAN M ASISTEN", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.height(6.dp))
-                    Text(mAsistenUiText("Periksa versi terbaru dan pasang langsung dari aplikasi.", isEnglish), color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            updateBusy = true
-                            MAsistenInAppUpdater.checkAndInstall(updateContext) { status ->
-                                updateStatus = status
-                                updateBusy = status.startsWith("Memeriksa")
-                            }
-                        },
-                        enabled = !updateBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isVipPlus) premiumGold else Cyan)
-                    ) {
-                        Text(if (updateBusy) mAsistenUiText("MEMERIKSA...", isEnglish) else mAsistenUiText("PERIKSA PEMBARUAN", isEnglish), fontWeight = FontWeight.ExtraBold)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(updateStatus, color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
                 }
             }
 
