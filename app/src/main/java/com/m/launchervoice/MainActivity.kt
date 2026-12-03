@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -73,6 +74,11 @@ private fun MAsistenHome() {
     var statusText by remember { mutableStateOf("Mode Standar siap digunakan") }
     var vipActive by remember { mutableStateOf(false) }
     var showVipInfo by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf("Periksa pembaruan M Asisten di sini.") }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var downloadedUpdate by remember { mutableStateOf<File?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
 
     val tts = remember {
         TextToSpeech(context) { result ->
@@ -262,6 +268,96 @@ private fun MAsistenHome() {
                             "Mode VIP akan terbuka di aplikasi yang sama setelah status pembayaran diverifikasi. Tidak perlu memasang aplikasi lain.",
                             color = SoftText,
                             fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Panel),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("PEMBARUAN APLIKASI", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(updateStatus, color = SoftText, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            isCheckingUpdate = true
+                            updateInfo = null
+                            downloadedUpdate = null
+                            updateStatus = "Sedang memeriksa versi terbaru..."
+                            AppUpdater.check(context) { result ->
+                                isCheckingUpdate = false
+                                result.fold(
+                                    onSuccess = { info ->
+                                        updateInfo = info
+                                        updateStatus = if (info == null) {
+                                            "M Asisten sudah menggunakan versi terbaru."
+                                        } else {
+                                            "Versi ${info.versionName} tersedia untuk diunduh."
+                                        }
+                                    },
+                                    onFailure = { error ->
+                                        updateStatus = error.message ?: "Pemeriksaan pembaruan gagal."
+                                    }
+                                )
+                            }
+                        },
+                        enabled = !isCheckingUpdate && !isDownloadingUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Blue),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(if (isCheckingUpdate) "MEMERIKSA..." else "PERIKSA PEMBARUAN")
+                    }
+                    if (updateInfo != null && downloadedUpdate == null) {
+                        Button(
+                            onClick = {
+                                val info = updateInfo ?: return@Button
+                                isDownloadingUpdate = true
+                                updateStatus = "Mengunduh dan memverifikasi APK..."
+                                AppUpdater.download(context, info) { result ->
+                                    isDownloadingUpdate = false
+                                    result.fold(
+                                        onSuccess = { file ->
+                                            downloadedUpdate = file
+                                            updateStatus = "Unduhan selesai dan checksum cocok. Siap dipasang."
+                                        },
+                                        onFailure = { error ->
+                                            updateStatus = error.message ?: "Unduhan pembaruan gagal."
+                                        }
+                                    )
+                                }
+                            },
+                            enabled = !isDownloadingUpdate,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167C68)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(if (isDownloadingUpdate) "MENGUNDUH..." else "UNDUH PEMBARUAN")
+                        }
+                    }
+                    if (downloadedUpdate != null) {
+                        Button(
+                            onClick = {
+                                runCatching { AppUpdater.install(context, downloadedUpdate!!) }
+                                    .onFailure { error ->
+                                        updateStatus = error.message ?: "Tidak dapat membuka pemasang Android."
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167C68)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("PASANG PEMBARUAN")
+                        }
+                        Text(
+                            "Android akan meminta izin pemasangan dan konfirmasi sebelum aplikasi diperbarui.",
+                            color = SoftText,
+                            fontSize = 11.sp
                         )
                     }
                 }
