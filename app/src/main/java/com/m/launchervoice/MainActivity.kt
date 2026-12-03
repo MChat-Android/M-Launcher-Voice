@@ -1952,6 +1952,13 @@ private fun MLauncherHome(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "Versi ${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}",
+                color = Muted,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
             Spacer(Modifier.height(12.dp))
         }
         if (showAdminPanel && isAdminAccount) {
