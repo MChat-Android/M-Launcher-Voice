@@ -51,7 +51,6 @@ Membangun ulang M Asisten dari fondasi yang sederhana dan terawat, dengan **satu
 - Signing secrets/keystore dan Firebase secrets tidak disentuh atau dihapus.
 - Commit kode fondasi: `6edc8c081bf02e1eb47ec9be8bfa6dcf5845473b`.
 - Commit perbaikan import: `87691cc9e80a4e53004fc85dab795310f7017bb9`.
-- Status build: belum ada run GitHub Actions yang tercatat untuk branch ini; perlu dijalankan manual dari tab Actions dengan workflow `Build M Asisten - Fondasi Baru`.
 - Belum ada rilis publik. Mode VIP masih terkunci sebagai placeholder sampai sistem verifikasi pembayaran tepercaya dibangun.
 
 ## Checkpoint 2 — pemicu Actions diperbaiki
@@ -59,5 +58,13 @@ Membangun ulang M Asisten dari fondasi yang sederhana dan terawat, dengan **satu
 - Salinan `.github/workflows/blank.yml` di branch `rebuild/basic-foundation` kini menjalankan build fondasi baru dan tetap menggunakan empat signing secrets lama.
 - File `.github/workflows/blank.yml` pada `main` tidak diubah.
 - Commit: `230d7e5d3e4626a48c2bd113d768c1abd0470f13`.
-- Build belum dijalankan. Dari Actions pilih workflow yang terdaftar sebagai **Build M Launcher Voice**, lalu pilih branch `rebuild/basic-foundation` sebelum menekan Run workflow. Pada branch terpilih, isi workflow tersebut sudah diarahkan ke fondasi baru.
+- Build fondasi pada commit ini hijau: GitHub Actions run #5, APK berhasil ditandatangani dan diunggah sebagai artifact `M-Asisten-Basic-Foundation`.
 - Signing secrets/keystore tetap tidak disentuh.
+
+## Checkpoint 3 — batas perangkat dan nomor versi
+- Mengikuti keputusan dukungan Android 12 ke atas: `minSdk` diubah dari 23 menjadi 31.
+- `versionCode` dinaikkan dari 36 menjadi 37 dan `versionName` menjadi 3.1 agar build berikutnya memiliki nomor pembaruan lebih tinggi.
+- `applicationId` tetap `com.m.launchervoice`; konfigurasi signing dan nama secrets tidak diubah.
+- Commit: `1401a213316a949c8993aceec817453ee67f08f7`.
+- Status build commit ini: belum ada workflow run/status check yang tercatat saat checkpoint dibuat; jangan menganggap perubahan ini sudah hijau atau mengunduh APK lama sebagai hasil perubahan terbaru.
+- Branch `main`, Firebase secrets, dan keystore tidak diubah.
