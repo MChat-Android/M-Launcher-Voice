@@ -63,6 +63,33 @@ async function main() {
     console.log("No admin claim was added or changed.");
     return;
   }
+  if (command === "grant-temporary") {
+    const email = (value || "").trim().toLowerCase();
+    const days = Number(rest[0]);
+    if (!email || !Number.isInteger(days) || days < 1 || days > 30) {
+      throw new Error("Usage: node vip-admin.js grant-temporary <email> <days: 1-30>");
+    }
+    const user = await auth.getUserByEmail(email);
+    const memberRef = db.collection("vip_members").doc(user.uid);
+    await db.runTransaction(async tx => {
+      const memberSnap = await tx.get(memberRef);
+      if (!memberSnap.exists) {
+        throw new Error("VIP member profile does not exist. Ask this account to sign in to M Asisten first, then run this command again.");
+      }
+      const now = Timestamp.now();
+      const expiresAt = Timestamp.fromMillis(now.toMillis() + days * 24 * 60 * 60 * 1000);
+      tx.update(memberRef, {
+        membershipStatus: "ACTIVE",
+        membershipPlan: "VIP+ Uji " + days + " Hari",
+        startedAt: now,
+        expiresAt,
+        updatedAt: now
+      });
+    });
+    console.log("Temporary VIP activated for:", email, "for", days, "day(s).");
+    console.log("No admin claim was added or changed.");
+    return;
+  }
   if (command === "verify" || command === "reject") {
     const requestId = value;
     if (!requestId) throw new Error("Usage: node vip-admin.js verify|reject <payment-request-id> [admin-note]");
@@ -117,6 +144,7 @@ async function main() {
   console.log("  node vip-admin.js set-admin <uid>");
   console.log("  node vip-admin.js remove-admin <uid>");
   console.log("  node vip-admin.js grant-permanent <email>");
+  console.log("  node vip-admin.js grant-temporary <email> <days: 1-30>");
   console.log("  node vip-admin.js verify <request-id> [note]");
   console.log("  node vip-admin.js reject <request-id> [note]");
   process.exitCode = 2;
