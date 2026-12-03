@@ -215,16 +215,16 @@ jobs:
       - name: Verify APK exists
         run: test -s release/masisten.apk
 
-      - name: Publish M Asisten 3.1 build 63
+      - name: Publish M Asisten 3.1 build 64
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.1-63
-          name: M Asisten 3.1 build 63
+          tag_name: v3.1-64
+          name: M Asisten 3.1 build 64
           target_commitish: ${{ github.sha }}
           body: |
-            Kode versi: 63
+            Kode versi: 64
 
-            Pembaruan M Asisten build 63.
+            Pembaruan M Asisten build 64.
             Build signed APK telah lulus pemeriksaan CI.
           files: release/masisten.apk
           draft: false
