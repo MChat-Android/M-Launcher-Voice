@@ -1044,7 +1044,7 @@ class FloatingVoiceService : Service() {
             "Perangkat tidak menyediakan data jumlah siklus baterai." to "The device does not provide battery cycle count data.",
             "Pembacaan status termal memerlukan Android 10 atau lebih baru." to "Reading thermal status requires Android 10 or later.",
             "Maaf, status termal perangkat tidak dapat dibaca." to "Sorry, the device thermal status could not be read.",
-            "Maaf, informasi versi M Launcher Voice tidak dapat dibaca." to "Sorry, the M Asisten app version could not be read.",
+            "Maaf, informasi versi M Asisten tidak dapat dibaca." to "Sorry, the M Asisten app version could not be read.",
             "Android tidak melaporkan keyboard utama yang sedang dipilih." to "Android did not report the currently selected default keyboard.",
             "Maaf, nama keyboard utama tidak dapat dibaca pada perangkat ini." to "Sorry, the default keyboard name could not be read on this device.",
             "Maaf, status keamanan kunci layar tidak dapat dibaca." to "Sorry, screen lock security status could not be read.",
@@ -1140,6 +1140,7 @@ class FloatingVoiceService : Service() {
             "Pengaturan tidak dapat dibuka" to "Settings could not be opened.",
             "Aplikasi ini khusus VIP. Hubungkan akun Google dan aktifkan VIP." to "This app is for VIP members only. Connect a Google account and activate VIP.",
             "Aplikasi ini khusus VIP. Aktifkan VIP untuk membukanya." to "This app is for VIP members only. Activate VIP to open it.",
+            "Fitur ini khusus VIP. Aktifkan VIP untuk menggunakan kendali Wi-Fi, Bluetooth, hotspot, volume, kecerahan, dan pengaturan ponsel." to "This feature is for VIP members only. Activate VIP to control Wi-Fi, Bluetooth, hotspot, volume, brightness, and phone settings.",
             "Akses VIP belum dapat diverifikasi. Periksa koneksi internet atau status keanggotaan." to "VIP access could not be verified. Check your internet connection or membership status.",
             "Memeriksa akses VIP..." to "Checking VIP access...",
             "Aplikasi tidak dapat dibuka" to "The app could not be opened.",
@@ -2030,6 +2031,8 @@ class FloatingVoiceService : Service() {
 
         // Membaca versi dan nomor build aplikasi M Launcher Voice yang sedang berjalan.
         if (
+            text == "versi m asisten" ||
+            text == "versi aplikasi m asisten" ||
             text == "versi m launcher voice" ||
             text == "versi aplikasi m" ||
             text == "versi aplikasi launcher" ||
@@ -2047,10 +2050,10 @@ class FloatingVoiceService : Service() {
                     appInfo.versionCode.toLong()
                 }
                 showMessage(
-                    "M Launcher Voice versi $versionName, nomor build aplikasi $versionCode."
+                    "M Asisten versi $versionName, nomor build aplikasi $versionCode."
                 )
             } catch (_: Exception) {
-                showMessage("Maaf, informasi versi M Launcher Voice tidak dapat dibaca.")
+                showMessage("Maaf, informasi versi M Asisten tidak dapat dibaca.")
             }
             return
         }
