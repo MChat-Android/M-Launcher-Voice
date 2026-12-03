@@ -3,6 +3,12 @@ name: Build M Launcher Voice
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Terbitkan APK sebagai GitHub Release hanya jika diminta"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
@@ -216,8 +222,8 @@ jobs:
 
   publish-release:
     needs: build
-    # Publish only successful builds from main (push or manual run); PR builds never replace the public APK.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # Build and upload artifacts automatically; public release requires an explicit manual opt-in.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true
     runs-on: ubuntu-latest
     env:
       VERSION_CODE: ${{ needs.build.outputs.version_code }}
