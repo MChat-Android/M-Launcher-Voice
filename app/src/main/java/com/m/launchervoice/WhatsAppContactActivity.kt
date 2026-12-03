@@ -88,7 +88,14 @@ class WhatsAppContactActivity : Activity() {
                 if (selectedNumber == null) selectedNumber = fallbackNumber
             }
 
-            val digits = selectedNumber.orEmpty().filter { it.isDigit() }
+            val rawDigits = selectedNumber.orEmpty().filter { it.isDigit() }
+            // Ubah nomor lokal Indonesia (08xx / 8xx) menjadi format internasional 62xx.
+            val digits = when {
+                rawDigits.startsWith("00") -> rawDigits.drop(2)
+                rawDigits.startsWith("0") -> "62" + rawDigits.drop(1)
+                rawDigits.startsWith("8") -> "62" + rawDigits
+                else -> rawDigits
+            }
             if (digits.length < 8) {
                 Toast.makeText(this, "Kontak $requestedName tidak ditemukan atau tidak memiliki nomor telepon.", Toast.LENGTH_LONG).show()
                 finish()
