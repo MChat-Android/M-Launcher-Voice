@@ -719,6 +719,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 if (isAuthenticated && FirebaseAuth.getInstance().currentUser != null) {
                     if (showPermissionCenter) {
+                        val permissionSnapshot = permissionRefresh
                         val runtimePermissions = listOf(
                             Manifest.permission.RECORD_AUDIO,
                             Manifest.permission.CAMERA,
@@ -737,6 +738,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text("PUSAT PERIZINAN", color = Cyan, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Pemeriksaan izin #$permissionSnapshot", color = Muted, fontSize = 9.sp)
                             Text("Halo, $googleAccountName. Periksa izin M Asisten setelah login. Izin yang belum diberikan dapat diaktifkan satu per satu.", color = Color.White, fontSize = 13.sp)
                             permissionRows.forEach { item ->
                                 Card(
