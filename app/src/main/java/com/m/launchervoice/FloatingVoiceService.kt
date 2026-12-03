@@ -4146,25 +4146,32 @@ class FloatingVoiceService : Service() {
 
     private fun openAppByName(vararg names: String): Boolean {
         return try {
-            val intent = Intent(Intent.ACTION_MAIN).apply {
+            // Selalu ambil daftar launcher terbaru saat perintah diucapkan.
+            // Aplikasi yang baru dipasang tidak perlu didaftarkan manual atau menunggu cache.
+            val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
             }
-
             val apps = if (Build.VERSION.SDK_INT >= 33) {
                 packageManager.queryIntentActivities(
-                    intent,
+                    launcherIntent,
                     PackageManager.ResolveInfoFlags.of(0L)
                 )
             } else {
                 @Suppress("DEPRECATION")
-                packageManager.queryIntentActivities(intent, 0)
+                packageManager.queryIntentActivities(launcherIntent, 0)
             }
-            val aliases = names.map {
-                it.lowercase(Locale("id", "ID"))
-                    .replace(Regex("[^a-z0-9 ]"), " ")
+
+            fun normalizeAppName(value: String): String =
+                value.lowercase(Locale("id", "ID"))
+                    .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
                     .replace(Regex("\\s+"), " ")
                     .trim()
-            }.filter { it.length >= 3 }
+
+            val aliases = names.map(::normalizeAppName)
+                .filter { it.length >= 2 }
+                .distinct()
+            if (aliases.isEmpty()) return false
+
             val matched = apps.mapNotNull { app ->
                 val targetPackage = app.activityInfo.packageName
                 if (targetPackage == packageName ||
@@ -4172,21 +4179,22 @@ class FloatingVoiceService : Service() {
                 ) {
                     null
                 } else {
-                    val label = app.loadLabel(packageManager).toString()
-                        .lowercase(Locale("id", "ID"))
-                        .replace(Regex("[^a-z0-9 ]"), " ")
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
+                    val label = normalizeAppName(app.loadLabel(packageManager).toString())
+                    val packageLabel = normalizeAppName(targetPackage.substringAfterLast('.'))
                     val score = when {
-                        aliases.any { label == it } -> 0
-                        aliases.any { label.startsWith(it) } -> 1
-                        aliases.any { label.contains(it) } -> 2
-                        aliases.any { it.contains(label) && label.length >= 3 } -> 3
+                        aliases.any { label == it || packageLabel == it } -> 0
+                        aliases.any { label.startsWith(it) || packageLabel.startsWith(it) } -> 1
+                        aliases.any { it.length >= 3 && (label.contains(it) || packageLabel.contains(it)) } -> 2
+                        aliases.any { it.length >= 3 && (it.contains(label) || it.contains(packageLabel)) } -> 3
                         else -> null
                     }
                     if (score == null) null else app to score
                 }
-            }.sortedBy { it.second }.firstOrNull()?.first
+            }.sortedWith(
+                compareBy<Pair<android.content.pm.ResolveInfo, Int>> { it.second }
+                    .thenBy { it.first.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
+                    .thenBy { it.first.activityInfo.packageName }
+            ).firstOrNull()?.first
 
             if (matched != null) {
                 // Jalankan komponen launcher yang benar-benar ditemukan, bukan menebak nama paket.
