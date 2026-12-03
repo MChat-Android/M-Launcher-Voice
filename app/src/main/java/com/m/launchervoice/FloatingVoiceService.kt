@@ -812,9 +812,10 @@ class FloatingVoiceService : Service() {
                     object : android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(id: String?) {}
                         override fun onDone(id: String?) {
-                            if (id == utteranceId) handler.post {
+                            if (id == utteranceId) handler.postAtFrontOfQueue {
                                 if (vipMode && serviceInitialized) {
-                                    // Setelah jawaban wake-word selesai, tahap berikutnya selalu perintah.
+                                    // Mulai sesi mikrofon segera setelah audio sapaan benar-benar selesai.
+                                    // Prioritas antrean depan mengurangi jeda akibat antrean UI lain.
                                     awaitingWakeWord = false
                                     startVoiceRecognition()
                                 }
@@ -822,7 +823,7 @@ class FloatingVoiceService : Service() {
                         }
                         @Deprecated("Deprecated in Java")
                         override fun onError(id: String?) {
-                            if (id == utteranceId) handler.post {
+                            if (id == utteranceId) handler.postAtFrontOfQueue {
                                 if (vipMode && serviceInitialized) {
                                     awaitingWakeWord = false
                                     startVoiceRecognition()
