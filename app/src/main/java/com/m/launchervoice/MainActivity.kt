@@ -128,7 +128,7 @@ private fun MAsistenHome() {
                 speak(statusText)
             }
             command.contains("buka jam") || command.contains("buka alarm") -> {
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_ALARM)
+                val intent = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
                 val opened = runCatching { context.startActivity(intent) }.isSuccess
                 statusText = if (opened) "Membuka jam" else "Aplikasi jam tidak tersedia"
                 speak(statusText)
