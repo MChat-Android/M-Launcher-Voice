@@ -3310,19 +3310,8 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        // Membuka pengaturan layanan lokasi/GPS tanpa mencoba mengaktifkan GPS secara paksa.
-        if (
-            text == "pengaturan lokasi" ||
-            text == "lokasi" ||
-            text == "pengaturan gps" ||
-            text == "atur lokasi" ||
-            text == "buka lokasi" ||
-            text == "buka gps" ||
-            text == "gps"
-        ) {
-            openSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-            return
-        }
+        // Pengaturan lokasi/GPS ditangani satu kali pada blok khusus di bawah,
+        // setelah pemeriksaan perintah status lokasi agar tidak bertabrakan.
 
         // Membuka pengaturan aksesibilitas Android.
         if (
@@ -3716,7 +3705,7 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        if (text.contains("lokasi") || text.contains("location")) {
+        if (text.contains("lokasi") || text.contains("location") || text.contains("gps")) {
             openSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             return
         }
