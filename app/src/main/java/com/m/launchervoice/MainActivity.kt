@@ -1954,7 +1954,7 @@ private fun MLauncherHome(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                "Versi ${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}",
+                "Versi ${BuildConfig.VERSION_NAME}",
                 color = Muted,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
