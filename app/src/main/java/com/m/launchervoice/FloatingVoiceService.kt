@@ -769,12 +769,12 @@ class FloatingVoiceService : Service() {
     }
 
     private fun beginManualListening() {
-        if (listening && awaitingWakeWord) {
-            try {
-                speechRecognizer?.cancel()
-            } catch (_: Exception) {}
-            listening = false
-        }
+        // Setiap ketukan Standard memulai sesi mikrofon yang bersih.
+        // Ini memulihkan recognizer yang mungkin masih sibuk setelah timeout/error.
+        try { speechRecognizer?.cancel() } catch (_: Exception) {}
+        try { speechRecognizer?.destroy() } catch (_: Exception) {}
+        speechRecognizer = null
+        listening = false
         awaitingWakeWord = false
         textToSpeech?.stop()
         startVoiceRecognition()
