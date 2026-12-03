@@ -1050,8 +1050,6 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "Peta dan navigasi" to "Maps and navigation",
         "Kalender dan alarm" to "Calendar and alarms",
         "Senter dan lampu kilat" to "Flashlight and torch",
-        "Wi-Fi, Bluetooth, dan hotspot" to "Wi-Fi, Bluetooth, and hotspot",
-        "Volume, kecerahan, dan pengaturan ponsel" to "Volume, brightness, and phone settings",
         "Paket Standar berfokus pada aplikasi bawaan dan kendali dasar ponsel." to "The Standard plan focuses on built-in apps and basic phone controls.",
         "PAKET APLIKASI VIP" to "VIP APP PACKAGE",
         "Dapat membuka semua aplikasi terpasang yang memiliki ikon aplikasi dan dapat dijalankan Android." to "Can open installed apps that have an app icon and can be launched by Android.",
@@ -1069,6 +1067,11 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "STATUS KEANGGOTAAN" to "MEMBERSHIP STATUS",
         "G   LANJUTKAN DENGAN GOOGLE" to "G   CONTINUE WITH GOOGLE",
         "KELUAR AKUN" to "SIGN OUT",
+        "Kendali Wi-Fi dan Bluetooth" to "Wi-Fi and Bluetooth controls",
+        "Kendali hotspot dan tethering" to "Hotspot and tethering controls",
+        "Pengaturan volume suara" to "Volume controls",
+        "Pengaturan kecerahan layar" to "Screen brightness controls",
+        "Membuka Pengaturan ponsel" to "Open phone Settings",
         "KEUNTUNGAN VIP" to "VIP BENEFITS",
         "PILIHAN PAKET" to "PLAN OPTIONS",
         "PEMBAYARAN TRANSFER BANK" to "BANK TRANSFER PAYMENT",
@@ -1730,9 +1733,7 @@ private fun MLauncherHome(
                         "Peramban internet",
                         "Peta dan navigasi",
                         "Kalender dan alarm",
-                        "Senter dan lampu kilat",
-                        "Wi-Fi, Bluetooth, dan hotspot",
-                        "Volume, kecerahan, dan pengaturan ponsel"
+                        "Senter dan lampu kilat"
                     ).forEach { app ->
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
                             Text(mAsistenUiText("•", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -2301,6 +2302,11 @@ private fun MLauncherHome(
                             "Sapaan dan panduan suara khusus VIP saat widget digunakan",
                             "Perintah suara untuk membuka aplikasi apa pun yang terpasang; penggunaan di dalam aplikasi tetap manual",
                             "Widget mengambang dengan pilihan desain ikon premium",
+                            "Kendali Wi-Fi dan Bluetooth",
+                            "Kendali hotspot dan tethering",
+                            "Pengaturan volume suara",
+                            "Pengaturan kecerahan layar",
+                            "Membuka Pengaturan ponsel",
                             "Layanan berbasis kecerdasan buatan khusus VIP"
                         ).forEach { benefit ->
                             Row(
