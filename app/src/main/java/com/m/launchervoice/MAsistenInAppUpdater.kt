@@ -52,6 +52,8 @@ object MAsistenInAppUpdater {
                     connectTimeout = 15000
                     readTimeout = 15000
                     setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("Pragma", "no-cache")
                     setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                     setRequestProperty("User-Agent", "M-Asisten-Android-Updater")
                 }
