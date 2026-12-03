@@ -55,6 +55,8 @@ jobs:
 
   build:
     needs: security-checks
+    outputs:
+      version_code: ${{ steps.version.outputs.version_code }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -70,6 +72,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      # Nomor versi selalu naik pada setiap workflow run dan tetap di atas build 64.
+      - name: Calculate unique Android version code
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$((64 + GITHUB_RUN_NUMBER))
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "M_ASISTEN_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "M Asisten versionCode: $VERSION_CODE"
 
       - name: Enable AndroidX
         run: |
@@ -205,6 +218,8 @@ jobs:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ needs.build.outputs.version_code }}
     steps:
       - name: Download signed APK from this successful build
         uses: actions/download-artifact@v4
@@ -215,18 +230,19 @@ jobs:
       - name: Verify APK exists
         run: test -s release/masisten.apk
 
-      - name: Publish M Asisten 3.1 build 64
+      - name: Publish M Asisten 3.1 build ${{ needs.build.outputs.version_code }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.1-64
-          name: M Asisten 3.1 build 64
+          tag_name: v3.1-${{ needs.build.outputs.version_code }}
+          name: M Asisten 3.1 build ${{ needs.build.outputs.version_code }}
           target_commitish: ${{ github.sha }}
           body: |
-            Kode versi: 64
+            Kode versi: ${{ needs.build.outputs.version_code }}
 
-            Pembaruan M Asisten build 64.
+            Pembaruan M Asisten 3.1 build ${{ needs.build.outputs.version_code }}.
             Build signed APK telah lulus pemeriksaan CI.
           files: release/masisten.apk
+          overwrite_files: true
           draft: false
           prerelease: false
 
