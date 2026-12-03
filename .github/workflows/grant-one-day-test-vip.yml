@@ -1,5 +1,6 @@
 name: Grant One-Day VIP Test Account
 # One-time controlled activation for the requested test account.
+# Uses the lockfile synchronized in this workflow before the clean install.
 
 on:
   push:
