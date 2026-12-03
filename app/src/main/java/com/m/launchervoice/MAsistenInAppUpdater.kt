@@ -68,10 +68,19 @@ object MAsistenInAppUpdater {
                 val releaseBody = release.optString("body")
                 val releaseCode = Regex("(?im)^Kode versi:\\s*(\\d+)\\s*$")
                     .find(releaseBody)?.groupValues?.get(1)?.toIntOrNull()
-                val isNewer = if (releaseCode != null) {
-                    releaseCode > BuildConfig.VERSION_CODE
+                @Suppress("DEPRECATION")
+                val installedInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    installedInfo.longVersionCode
                 } else {
-                    compareVersions(latest, BuildConfig.VERSION_NAME) > 0
+                    @Suppress("DEPRECATION")
+                    installedInfo.versionCode.toLong()
+                }
+                val installedName = installedInfo.versionName.orEmpty()
+                val isNewer = if (releaseCode != null) {
+                    releaseCode.toLong() > installedCode
+                } else {
+                    compareVersions(latest, installedName) > 0
                 }
                 if (!isNewer) {
                     onMain(context, onStatus, "M Asisten sudah menggunakan versi terbaru.")
