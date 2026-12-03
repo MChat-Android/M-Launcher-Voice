@@ -40,6 +40,29 @@ async function main() {
     console.log("Admin claim removed for UID:", value);
     return;
   }
+  if (command === "grant-permanent") {
+    const email = (value || "").trim().toLowerCase();
+    if (!email) throw new Error("Usage: node vip-admin.js grant-permanent <email>");
+    const user = await auth.getUserByEmail(email);
+    const memberRef = db.collection("vip_members").doc(user.uid);
+    await db.runTransaction(async tx => {
+      const memberSnap = await tx.get(memberRef);
+      if (!memberSnap.exists) {
+        throw new Error("VIP member profile does not exist. Ask this account to sign in to M Asisten first, then run this command again.");
+      }
+      const now = Timestamp.now();
+      tx.update(memberRef, {
+        membershipStatus: "ACTIVE",
+        membershipPlan: "VIP+ Permanen",
+        startedAt: now,
+        expiresAt: null,
+        updatedAt: now
+      });
+    });
+    console.log("Permanent VIP activated for:", email);
+    console.log("No admin claim was added or changed.");
+    return;
+  }
   if (command === "verify" || command === "reject") {
     const requestId = value;
     if (!requestId) throw new Error("Usage: node vip-admin.js verify|reject <payment-request-id> [admin-note]");
@@ -93,6 +116,7 @@ async function main() {
   console.log("Commands:");
   console.log("  node vip-admin.js set-admin <uid>");
   console.log("  node vip-admin.js remove-admin <uid>");
+  console.log("  node vip-admin.js grant-permanent <email>");
   console.log("  node vip-admin.js verify <request-id> [note]");
   console.log("  node vip-admin.js reject <request-id> [note]");
   process.exitCode = 2;
