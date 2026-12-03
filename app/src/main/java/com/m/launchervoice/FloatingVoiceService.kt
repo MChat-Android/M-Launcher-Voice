@@ -1405,9 +1405,10 @@ class FloatingVoiceService : Service() {
             .removePrefix("tolong ").removePrefix("silakan ")
             .removePrefix("please ").removePrefix("coba ")
             .removePrefix("bisa ").removePrefix("mohon ")
-            .removePrefix("buka ").removePrefix("open ")
-            .removePrefix("launch ").removePrefix("jalankan ")
-            .removePrefix("start ").trim()
+            // Pertahankan kata "buka" karena sejumlah perintah pengaturan
+            // menggunakan frasa lengkap untuk memilih halaman yang spesifik.
+            .removePrefix("open ").removePrefix("launch ")
+            .removePrefix("jalankan ").removePrefix("start ").trim()
             // Padanan ucapan sehari-hari ke kata kerja yang dikenali mesin perintah.
             .replace(Regex("\\b(nyalain|hidupin|idupin)\\b"), "nyalakan")
             .replace(Regex("\\b(matiin|matikanlah|padamin)\\b"), "matikan")
@@ -1420,28 +1421,74 @@ class FloatingVoiceService : Service() {
         // Fasilitas kendali perangkat tertentu hanya tersedia untuk anggota VIP.
         // Pemeriksaan dilakukan sebelum seluruh dispatcher agar semua variasi ucapan
         // dan jalur perintah mendapat pembatasan yang sama.
+        val asksVolumeControl = text.contains("volume") ||
+            (text.contains("suara") && (
+                text.contains("naik") || text.contains("turun") ||
+                text.contains("besar") || text.contains("kecil") ||
+                text.contains("keras") || text.contains("tambah") ||
+                text.contains("kurangi") || text.contains("diam") ||
+                text.contains("mute") || text.contains("silence") ||
+                text.contains("matikan") || text.contains("persen") ||
+                text.contains("pengaturan") || text.contains("audio") ||
+                text.contains("nada dering")
+            ))
+        val asksPhoneSettings =
+            text.contains("pengaturan") || text.contains("setelan") ||
+            text.contains("settings") || text.contains("phone settings") ||
+            text.contains("aksesibilitas") ||
+            text == "keyboard" || text == "atur keyboard" || text == "buka keyboard" ||
+            text == "akun" || text == "atur akun" || text == "buka akun" ||
+            text == "lokasi" || text == "atur lokasi" || text == "buka lokasi" ||
+            text == "gps" || text == "buka gps" ||
+            text == "buka opsi pengembang" || text == "opsi pengembang" ||
+            text == "buka mode developer" || text == "mode developer" ||
+            text == "buka tentang ponsel" || text == "tentang ponsel" ||
+            text == "tentang hp" || text == "about phone" ||
+            text == "buka info perangkat" ||
+            text == "buka kelola aplikasi" || text == "kelola aplikasi" ||
+            text == "buka daftar aplikasi terpasang" ||
+            text == "buka penggunaan data" || text == "penggunaan data" ||
+            text == "cek pemakaian data internet" || text == "cek penggunaan kuota" ||
+            text == "atur pemakaian kuota internet" ||
+            text == "atur penghemat baterai" ||
+            text == "buka pengaturan hemat daya" ||
+            text == "buka pengaturan penghemat baterai" ||
+            text == "buka info aplikasi m" ||
+            text == "info aplikasi m launcher voice" ||
+            text == "izin aplikasi m launcher voice" ||
+            text == "kelola izin aplikasi ini" ||
+            text == "buka detail aplikasi ini" ||
+            text == "buka pengaturan notifikasi aplikasi m" ||
+            text == "atur notifikasi aplikasi ini" ||
+            text == "izin notifikasi aplikasi m" ||
+            text == "buka pengaturan nfc" || text == "atur nfc perangkat" ||
+            (text.contains("pesawat") && !(
+                text.contains("status") || text.contains("cek") ||
+                text.contains("aktif") || text.contains("mati")
+            ))
         val vipOnlyDeviceControl =
             text.contains("wifi") || text.contains("wi fi") || text.contains("wi-fi") ||
             text.contains("bluetooth") ||
             text.contains("hotspot") || text.contains("hot spot") || text.contains("tethering") ||
-            text.contains("volume") || text.contains("suara") ||
+            asksVolumeControl ||
             text.contains("kecerahan") || text.contains("brightness") ||
             (text.contains("layar") && (
                 text.contains("terang") || text.contains("redup") ||
                 text.contains("naik") || text.contains("turun")
             )) ||
-            text.contains("pengaturan") || text.contains("setelan") ||
-            text.contains("settings") || text.contains("phone settings")
+            asksPhoneSettings
         if (!vipMode && vipOnlyDeviceControl) {
             showMessage("Fitur ini khusus VIP. Aktifkan VIP untuk menggunakan kendali Wi-Fi, Bluetooth, hotspot, volume, kecerahan, dan pengaturan ponsel.")
             return
         }
 
-        if (text.contains("daftar aplikasi") ||
+        if ((text.contains("daftar aplikasi") ||
             text.contains("aplikasi terpasang") ||
             text.contains("lihat aplikasi") ||
             text.contains("aplikasi apa saja") ||
-            text.contains("tampilkan aplikasi")
+            text.contains("tampilkan aplikasi")) &&
+            !(text.contains("buka daftar aplikasi terpasang") ||
+              text.contains("buka kelola aplikasi"))
         ) {
             showAvailableApps()
             return
@@ -1479,7 +1526,9 @@ class FloatingVoiceService : Service() {
         }
 
         // Status koneksi internet dan jenis jaringan aktif.
-        if (text.contains("internet") ||
+        if (text.contains("status internet") ||
+            text.contains("cek internet") ||
+            text.contains("koneksi internet") ||
             text.contains("koneksi jaringan") ||
             text.contains("status jaringan")
         ) {
@@ -1548,13 +1597,16 @@ class FloatingVoiceService : Service() {
         }
 
         // Informasi identitas dasar perangkat dan versi Android.
-        if (text.contains("informasi hp") ||
+        if (!text.contains("buka info perangkat") &&
+            !text.contains("informasi perangkat di pengaturan") &&
+            text != "tentang hp" && text != "about phone" &&
+            (text.contains("informasi hp") ||
             text.contains("info hp") ||
             text.contains("informasi perangkat") ||
             text.contains("info perangkat") ||
             text.contains("tipe hp") ||
             text.contains("model hp") ||
-            text.contains("versi android")
+            text.contains("versi android"))
         ) {
             try {
                 val manufacturer = android.os.Build.MANUFACTURER
@@ -1610,10 +1662,14 @@ class FloatingVoiceService : Service() {
         }
 
         // Informasi ruang penyimpanan internal perangkat.
-        if (text.contains("penyimpanan") ||
+        val asksStorageSettings = text.contains("pengaturan penyimpanan") ||
+            text.contains("kelola penyimpanan") || text.contains("buka storage") ||
+            text.contains("atur ruang penyimpanan")
+        if (!asksStorageSettings && (
+            text.contains("penyimpanan") ||
             text.contains("storage internal") ||
             text.contains("ruang internal")
-        ) {
+        )) {
             try {
                 val storage = android.os.StatFs(
                     android.os.Environment.getDataDirectory().path
@@ -2615,7 +2671,11 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        if (text.contains("volume") || text.contains("suara")) {
+        if ((text.contains("volume") || text.contains("suara")) &&
+            !text.contains("pengaturan") && !text.contains("audio") &&
+            !text.contains("nada dering") &&
+            !(text.contains("status") || text.contains("cek"))
+        ) {
             val audio = getSystemService(AUDIO_SERVICE) as AudioManager
             val requestedVolume = Regex("(\\d{1,3})\\s*(?:persen|%)")
                 .find(text)?.groupValues?.get(1)?.toIntOrNull()
@@ -2664,12 +2724,20 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        if (text.contains("kecerahan") ||
+        val asksBrightnessStatus =
+            text.contains("status kecerahan layar") ||
+            text.contains("cek kecerahan layar") ||
+            text.contains("berapa persen kecerahan") ||
+            text.contains("tingkat kecerahan layar") ||
+            text.contains("brightness layar") ||
+            text.contains("status brightness")
+        if (!asksBrightnessStatus && (
+            text.contains("kecerahan") ||
             text.contains("brightness") ||
             (text.contains("layar") &&
                 (text.contains("terang") || text.contains("redup") ||
                  text.contains("naik") || text.contains("turun")))
-        ) {
+        )) {
             val requestedBrightness = Regex("(\\d{1,3})\\s*(?:persen|%)")
                 .find(text)?.groupValues?.get(1)?.toIntOrNull()
 
@@ -3699,10 +3767,13 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        if (text.contains("nfc") ||
+        val asksNfcSettings = text.contains("pengaturan nfc") ||
+            text.contains("atur nfc") || text.contains("buka nfc")
+        if (!asksNfcSettings && (
+            text.contains("nfc") ||
             text.contains("near field communication") ||
             text.contains("status pembayaran nirsentuh")
-        ) {
+        )) {
             try {
                 val nfcAdapter = android.nfc.NfcAdapter.getDefaultAdapter(this)
                 when {
