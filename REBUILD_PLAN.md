@@ -68,3 +68,18 @@ Membangun ulang M Asisten dari fondasi yang sederhana dan terawat, dengan **satu
 - Commit: `1401a213316a949c8993aceec817453ee67f08f7`.
 - Status build commit ini: belum ada workflow run/status check yang tercatat saat checkpoint dibuat; jangan menganggap perubahan ini sudah hijau atau mengunduh APK lama sebagai hasil perubahan terbaru.
 - Branch `main`, Firebase secrets, dan keystore tidak diubah.
+
+
+## Checkpoint 4 — sistem pembaruan dari dalam aplikasi
+- Ditambahkan kartu Pembaruan Aplikasi di layar utama: periksa versi, unduh APK, lalu pasang melalui pemasang resmi Android.
+- Pemeriksaan versi mengambil rilis terbaru dari GitHub Releases pada repositori publik ini; APK tidak lagi bergantung pada artifact Actions yang kedaluwarsa.
+- Setiap build CI mendapat versionCode unik berdasarkan nomor run GitHub, sehingga pembaruan berikutnya dikenali sebagai versi lebih baru.
+- Setelah APK berhasil dibangun dan tanda tangannya diverifikasi, workflow menerbitkan masisten.apk dan masisten.apk.sha256 sebagai GitHub Release terbaru.
+- Aplikasi mengunduh APK, memeriksa SHA-256 sebelum pemasangan, dan menggunakan Android FileProvider untuk menyerahkan file ke pemasang sistem.
+- Android tetap meminta izin pemasangan dari sumber aplikasi ini dan konfirmasi pemasangan pengguna; tidak ada pemasangan diam-diam.
+- Berkas yang ditambahkan: app/src/main/java/com/m/launchervoice/AppUpdater.kt, app/src/main/res/xml/file_paths.xml.
+- Berkas yang diperbarui: MainActivity.kt, AndroidManifest.xml, app/build.gradle.kts, .github/workflows/rebuild-basic.yml.
+- Commit implementasi utama: 904e7064ab1331d1d2bfd7792e3c1c035309cbb6, 1bb6779d291cb621bc4161e50e18b8e52664f962, 5728443ecdf24a076600ca9e668ce151797a940e, 13cb6407acc8a3cd05a2817b3776c47b3e5d6c47, d2a0f9272efa8a67acdd1817b608feab04802b8a, e3a12d11587cd4a2b1b6c2922163c1bcaac43efa.
+- Perbaikan validasi URI pemasang, ekstraksi nomor versi, dan tampilan layar kecil: 2641c841750a5444c14d5102873f07d14755f2b7, 9b3b7db2977556f8a29cdd0216257f2f8d29192c, 6212c46c5d07582b417fa694a356e04cca114ece, 5b2867efb18896ced291d9fda2574022f5e90b1b.
+- Status build untuk commit terakhir saat checkpoint ini ditulis: workflow Build M Asisten - Fondasi Baru run #17 sedang berjalan; belum boleh disebut hijau sampai hasil akhirnya diverifikasi.
+- Keystore dan empat signing secrets lama tetap dipakai; tidak ada secret yang dihapus atau diganti. Branch main tidak diubah.
