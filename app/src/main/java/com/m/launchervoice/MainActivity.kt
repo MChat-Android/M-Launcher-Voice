@@ -2059,7 +2059,7 @@ private fun MLauncherHome(
                                                             val days = when (plan) {
                                                                 "VIP+ Mingguan (7 hari)" -> if (amount == 15000L) 7 else 0
                                                                 "VIP+ Bulanan (30 hari)" -> if (amount == 50000L) 30 else 0
-                                                                "VIP+ Permanen" -> if (amount == 750000L) -1 else 0
+                                                                "VIP+ Permanen" -> if (amount == 499000L) -1 else 0
                                                                 else -> 0
                                                             }
                                                             check(days != 0) { "Paket dan nominal tidak cocok." }
@@ -2276,10 +2276,10 @@ private fun MLauncherHome(
                         Text(mAsistenUiText("PILIHAN PAKET", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         listOf(
-                            "VIP+ Mingguan (7 hari)" to "Rp15.000",
-                            "VIP+ Bulanan (30 hari)" to "Rp50.000",
-                            "VIP+ Permanen" to "Rp750.000"
-                        ).forEach { (plan, price) ->
+                            Triple("VIP+ Mingguan (7 hari)", "Rp20.000", "Rp15.000"),
+                            Triple("VIP+ Bulanan (30 hari)", "Rp70.000", "Rp50.000"),
+                            Triple("VIP+ Permanen", "Rp699.000", "Rp499.000")
+                        ).forEach { (plan, originalPrice, price) ->
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2302,7 +2302,15 @@ private fun MLauncherHome(
                                 ) {
                                     Text(plan.replace("VIP+", "VIP"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
-                                    Text(price, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            originalPrice,
+                                            color = Muted,
+                                            fontSize = 9.sp,
+                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
+                                        )
+                                        Text(price, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
                                 }
                             }
                         }
@@ -2428,8 +2436,8 @@ private fun MLauncherHome(
                                     val amount = when (selectedVipPlan) {
                                         "VIP+ Mingguan (7 hari)" -> 15000
                                         "VIP+ Bulanan (30 hari)" -> 50000
-                                        "VIP+ Permanen" -> 750000
-                                        else -> 750000
+                                        "VIP+ Permanen" -> 499000
+                                        else -> 499000
                                     }
                                     paymentSubmitting = true
                                     paymentSubmitMessage = "Mengirim konfirmasi..."
