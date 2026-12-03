@@ -987,7 +987,7 @@ class MainActivity : ComponentActivity() {
                 val admin = token.claims["admin"] == true
                 isAdminAccount = admin
                 if (admin) {
-                    vipMembershipStatus = "VIP+ AKTIF • ADMIN"
+                    vipMembershipStatus = "VIP AKTIF • ADMIN"
                     activateVerifiedVip(true, 0L, true)
                 } else {
                     FirebaseFirestore.getInstance()
@@ -999,21 +999,13 @@ class MainActivity : ComponentActivity() {
                             val active = member.getString("membershipStatus") == "ACTIVE" &&
                                 (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                             if (active) {
-                                vipMembershipStatus = "VIP+ AKTIF"
+                                vipMembershipStatus = "VIP AKTIF"
                                 activateVerifiedVip(true, expiresAt, false)
                             } else {
+                                // Trial otomatis dinonaktifkan: akun tanpa VIP selalu memakai mode Standar.
                                 VipEntitlementCache.clear(this, userUid)
-                                resolveTrialEntitlement(userUid, true) { trialActive, _ ->
-                                    if (trialActive) {
-                                        vipMembershipStatus = "TRIAL AKTIF"
-                                        showStandardAdThen {
-                                            startWidgetService(FloatingVoiceService.MODE_VIP)
-                                        }
-                                    } else {
-                                        vipMembershipStatus = "PAKET STANDAR"
-                                        activateVerifiedVip(false, 0L, false)
-                                    }
-                                }
+                                vipMembershipStatus = "PAKET STANDAR"
+                                activateVerifiedVip(false, 0L, false)
                             }
                         }
                         .addOnFailureListener { useOfflineEntitlement() }
@@ -1021,7 +1013,6 @@ class MainActivity : ComponentActivity() {
             }
             .addOnFailureListener { useOfflineEntitlement() }
     }
-}
 
 private fun mAsistenUiText(id: String, english: Boolean): String {
     if (!english) return id
