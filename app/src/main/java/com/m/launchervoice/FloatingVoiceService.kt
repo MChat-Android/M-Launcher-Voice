@@ -3168,13 +3168,26 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        // WhatsApp hanya dibuka sebagai aplikasi. M Asisten versi ini
-        // tidak menyiapkan pesan, memilih kontak, atau mengirim pesan.
-        val requestsWhatsApp = text.contains("whatsapp") ||
-            Regex("\\bwa\\b").containsMatchIn(text)
+        // Perintah membuka percakapan WhatsApp berdasarkan nama kontak.
+        // Tidak pernah mengirim pesan; hanya membuka ruang chat yang cocok.
+        val whatsappContact = Regex(
+            "^(?:buka|bukakan)\\s+(?:wa|whatsapp)(?:\\s+(?:chat|percakapan|pesan))?\\s+(?:dengan\\s+|ke\\s+)?(.+)$"
+        ).matchEntire(text)?.groupValues?.get(1)?.trim()
+        if (!whatsappContact.isNullOrBlank()) {
+            val contactIntent = Intent(this, WhatsAppContactActivity::class.java).apply {
+                putExtra(WhatsAppContactActivity.EXTRA_CONTACT_NAME, whatsappContact)
+            }
+            launchVipApp(contactIntent)
+            return
+        }
+
+        // Perintah tanpa nama kontak tetap membuka halaman utama WhatsApp.
+        val requestsWhatsApp = text == "wa" || text == "whatsapp" ||
+            text == "buka wa" || text == "buka whatsapp" ||
+            text == "bukakan wa" || text == "bukakan whatsapp"
         if (requestsWhatsApp) {
             if (openAppByName("WhatsApp")) {
-                showMessage("WhatsApp dibuka. Aktivitas di dalam aplikasi dilakukan secara manual.")
+                showMessage("WhatsApp dibuka.")
             } else {
                 showMessage("WhatsApp tidak ditemukan. Pastikan aplikasinya terpasang.")
             }
