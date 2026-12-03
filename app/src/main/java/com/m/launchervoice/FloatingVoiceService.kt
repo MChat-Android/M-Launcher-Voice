@@ -4092,7 +4092,8 @@ class FloatingVoiceService : Service() {
     }
 
     private fun normalizeAppName(value: String): String =
-        value.lowercase(Locale("id", "ID"))
+        value.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
+            .lowercase(Locale("id", "ID"))
             .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -4103,22 +4104,25 @@ class FloatingVoiceService : Service() {
 
     // Kunci bunyi sederhana untuk variasi transkripsi nama Inggris oleh SpeechRecognizer.
     // Contoh: "FineDrama" dan ucapan/transkripsi "fain drama" menjadi kunci yang sama.
-    private fun phoneticAppName(value: String): String {
-        var sound = compactAppName(value)
-            .replace("ph", "f")
-            .replace("ck", "k")
-            .replace("qu", "kw")
-            .replace("ai", "i")
-            .replace("ay", "i")
-            .replace("ee", "i")
-            .replace("ea", "i")
-            .replace("oo", "u")
-            .replace("x", "ks")
-        if (sound.length > 3 && sound.endsWith("e")) {
-            sound = sound.dropLast(1)
-        }
-        return sound
-    }
+    private fun phoneticAppName(value: String): String =
+        normalizeAppName(value).split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString("") { word ->
+                var sound = word
+                    .replace("ph", "f")
+                    .replace("ck", "k")
+                    .replace("qu", "kw")
+                    .replace("ai", "i")
+                    .replace("ay", "i")
+                    .replace("ee", "i")
+                    .replace("ea", "i")
+                    .replace("oo", "u")
+                    .replace("x", "ks")
+                if (sound.length > 3 && sound.endsWith("e")) {
+                    sound = sound.dropLast(1)
+                }
+                sound
+            }
 
     private fun appNameSimilarity(first: String, second: String): Double {
         if (first.isBlank() || second.isBlank()) return 0.0
