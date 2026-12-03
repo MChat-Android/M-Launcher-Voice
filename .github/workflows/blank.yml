@@ -11,7 +11,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   security-checks:
@@ -200,3 +200,33 @@ jobs:
           name: M-Asisten-APK
           path: masisten.apk
           if-no-files-found: error
+
+  publish-release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download signed APK from this successful build
+        uses: actions/download-artifact@v4
+        with:
+          name: M-Asisten-APK
+          path: release
+
+      - name: Verify APK exists
+        run: test -s release/masisten.apk
+
+      - name: Publish M Asisten 3.1 build 63
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.1-63
+          name: M Asisten 3.1 build 63
+          target_commitish: ${{ github.sha }}
+          body: |
+            Kode versi: 63
+
+            Pembaruan M Asisten build 63.
+            Build signed APK telah lulus pemeriksaan CI.
+          files: release/masisten.apk
+          draft: false
+          prerelease: false
+
