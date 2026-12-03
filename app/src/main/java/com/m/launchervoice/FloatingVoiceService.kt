@@ -62,6 +62,8 @@ class FloatingVoiceService : Service() {
     private var textToSpeech: TextToSpeech? = null
     private var textToSpeechReady = false
     private var vipGreetingPending = false
+    // Aktif setelah Hallo M dikenali; selama sesi ini perintah berikutnya tidak perlu wake word lagi.
+    private var vipCommandSessionActive = false
     private var pendingSpeechResponse: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
@@ -161,6 +163,7 @@ class FloatingVoiceService : Service() {
             listening = false
             awaitingWakeWord = true
             vipStandbyExpired = true
+            vipCommandSessionActive = false
             releaseVipWakeLock()
             showMessage(
                 "Mode siaga VIP berhenti otomatis setelah 10 menit tanpa perintah. Ketuk widget untuk mengaktifkan kembali.",
@@ -190,6 +193,7 @@ class FloatingVoiceService : Service() {
                     listening = false
                     awaitingWakeWord = true
                     vipGreetingPending = false
+                    vipCommandSessionActive = false
                     try { textToSpeech?.stop() } catch (_: Exception) {}
                     showMessage("Siaga suara dijeda selama panggilan.", speak = false)
                 } else if (!callActive && callAudioSuspended) {
@@ -735,7 +739,7 @@ class FloatingVoiceService : Service() {
                             if (vipGreetingPending && vipMode) {
                                 vipGreetingPending = false
                                 if (textToSpeechReady) {
-                                    speakTextThenListen("Silahkan ucapkan perintah.")
+                                    speakTextThenListen("Silakan berikan perintah.")
                                 } else {
                                     showMessage("Text-to-speech tidak tersedia. Silakan periksa paket suara perangkat.")
                                     startVoiceRecognition()
@@ -765,6 +769,7 @@ class FloatingVoiceService : Service() {
             speechRecognizer = null
             listening = false
             awaitingWakeWord = true
+            vipCommandSessionActive = false
             textToSpeech?.stop()
             handler.postDelayed({
                 if (vipMode && serviceInitialized && !listening) {
@@ -984,6 +989,7 @@ class FloatingVoiceService : Service() {
                         if (wasAwaitingWakeWord) {
                             if (candidates.any { isWakeWord(it) }) {
                                 resetVipIdleTimeout()
+                                vipCommandSessionActive = true
                                 awaitingWakeWord = false
                                 showMessage("Hallo M terdeteksi. Mode perintah suara aktif.", speak = false)
                                 speakWakeWordResponse()
@@ -1063,7 +1069,7 @@ class FloatingVoiceService : Service() {
         if (!language.equals("en", ignoreCase = true)) return message
 
         val exact = mapOf(
-            "Silahkan ucapkan perintah." to "Please speak a command.",
+            "Silakan berikan perintah." to "Please give a command.",
             "Menyiapkan sapaan suara..." to "Preparing voice greeting...",
             "Menunggu panggilan Hallo M..." to "Waiting for the Hallo M wake word...",
             "Mendengarkan perintah..." to "Listening for a command...",
@@ -4124,7 +4130,7 @@ class FloatingVoiceService : Service() {
                 try { speechRecognizer?.destroy() } catch (_: Exception) {}
                 speechRecognizer = null
                 listening = false
-                awaitingWakeWord = true
+                awaitingWakeWord = !vipCommandSessionActive
                 startVoiceRecognition()
             }
         }
