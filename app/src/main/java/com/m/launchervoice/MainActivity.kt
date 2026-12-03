@@ -97,7 +97,7 @@ private fun MAsistenHome() {
     }
 
     fun handleCommand(raw: String) {
-        val command = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\\\s+"), " ")
+        val command = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
         recognizedText = raw
         when {
             command.contains("buka telepon") || command.contains("buka panggilan") -> {
