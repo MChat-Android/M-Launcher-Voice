@@ -14,7 +14,7 @@ android {
         minSdk = 31
         targetSdk = 35
         // Incremented so this foundation build can update the previous installed app.
-        versionCode = 37
+        versionCode = 37 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "3.1"
     }
 
