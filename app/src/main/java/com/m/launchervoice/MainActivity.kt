@@ -1013,6 +1013,7 @@ class MainActivity : ComponentActivity() {
             }
             .addOnFailureListener { useOfflineEntitlement() }
     }
+}
 
 private fun mAsistenUiText(id: String, english: Boolean): String {
     if (!english) return id
