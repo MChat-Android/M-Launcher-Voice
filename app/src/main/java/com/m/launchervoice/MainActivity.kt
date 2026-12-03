@@ -403,6 +403,7 @@ class MainActivity : ComponentActivity() {
     private var googleAccountName by mutableStateOf("")
     private var googleAccountEmail by mutableStateOf("")
     private var vipMembershipStatus by mutableStateOf("BELUM AKTIF")
+    private var vipMembershipPlan by mutableStateOf("")
     private var isAdminAccount by mutableStateOf(false)
     private var interstitialAd: InterstitialAd? = null
     private var isAdLoading = false
@@ -584,6 +585,7 @@ class MainActivity : ComponentActivity() {
                 val active = status == "ACTIVE" &&
                     (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                 VipEntitlementCache.save(this, uid, active, expiresAt, false)
+                vipMembershipPlan = if (active) snap.getString("membershipPlan").orEmpty() else ""
                 vipMembershipStatus = if (active) "VIP+ AKTIF" else "PAKET STANDAR"
             }
             .addOnFailureListener {
@@ -681,6 +683,7 @@ class MainActivity : ComponentActivity() {
                         googleAccountName = googleAccountName,
                         googleAccountEmail = googleAccountEmail,
                         vipMembershipStatus = vipMembershipStatus,
+                        vipMembershipPlan = vipMembershipPlan,
                         isAdminAccount = isAdminAccount,
                         onGoogleSignIn = { startGoogleSignIn() },
                         onLogout = { signOutAccount() }
@@ -1127,6 +1130,7 @@ private fun MLauncherHome(
     googleAccountName: String,
     googleAccountEmail: String,
     vipMembershipStatus: String,
+    vipMembershipPlan: String,
     isAdminAccount: Boolean,
     onGoogleSignIn: () -> Unit,
     onLogout: () -> Unit
@@ -1160,6 +1164,7 @@ private fun MLauncherHome(
     val Cyan = Color(0xFF35D6E8)
     val Muted = Color(0xFF9DB2C9)
     val isVipPlus = vipMembershipStatus.startsWith("VIP")
+    val isPermanentVip = isVipPlus && vipMembershipPlan.contains("permanen", ignoreCase = true)
     val notificationContext = LocalContext.current
 
     // Pantau perubahan status VIP dan pembayaran akun ini selama beranda terbuka.
@@ -1521,6 +1526,7 @@ private fun MLauncherHome(
                 }
             }
 
+            if (!isPermanentVip) {
             Spacer(Modifier.height(18.dp))
             Card(
                 modifier = Modifier
@@ -1563,6 +1569,8 @@ private fun MLauncherHome(
                         Text(mAsistenUiText("LIHAT PAKET VIP", isEnglish), fontWeight = FontWeight.ExtraBold)
                     }
                 }
+            }
+
             }
 
             var updateStatus by remember { mutableStateOf("Pembaruan aplikasi diperiksa melalui GitHub.") }
@@ -2181,7 +2189,7 @@ private fun MLauncherHome(
                 }
             )
         }
-        if (showVipPlus) {
+        if (showVipPlus && !isPermanentVip) {
             AlertDialog(
                 onDismissRequest = { showVipPlus = false },
                 containerColor = Panel,
