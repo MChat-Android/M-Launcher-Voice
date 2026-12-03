@@ -396,6 +396,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        MAsistenInAppUpdater.resumeCompletedDownload(this)
         MAsistenInAppUpdater.installPending(this, requestPermission = false)
     }
 
