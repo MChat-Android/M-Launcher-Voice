@@ -16,7 +16,7 @@ android {
         applicationId = "com.m.launchervoice"
         minSdk = 23
         targetSdk = 35
-        versionCode = 63
+        versionCode = 64
         versionName = "3.1"
     }
 
