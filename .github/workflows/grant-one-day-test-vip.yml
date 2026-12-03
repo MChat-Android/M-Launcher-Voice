@@ -1,4 +1,5 @@
 name: Grant One-Day VIP Test Account
+# One-time controlled activation for the requested test account.
 
 on:
   push:
