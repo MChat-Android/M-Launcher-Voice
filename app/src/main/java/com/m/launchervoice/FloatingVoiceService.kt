@@ -1438,11 +1438,14 @@ class FloatingVoiceService : Service() {
             .replace(Regex("\\b(terangin|cerahkan)\\b"), "terang")
             .replace(Regex("\\b(gelapin|redupkan)\\b"), "redup")
 
-        // Tangani WhatsApp lebih awal agar tidak jatuh ke pencarian aplikasi umum.
-        // "Buka WA/WhatsApp" membuka aplikasi; tambahan nama setelahnya membuka chat kontak.
+        // Tangani WhatsApp sebelum pencarian aplikasi umum.
+        // Toleransi variasi ucapan: "buka wa Haryanto", "buka whatsapp Haryanto",
+        // "buka WA dengan Haryanto", serta hasil ASR yang merapatkan kata.
         val whatsappContact = Regex(
-            "^(?:buka|bukakan)\\s+(?:aplikasi\\s+)?(?:whatsapp|wa)(?:\\s+(?:chat|percakapan|pesan))?\\s+(?:(?:dengan|ke|kontak)\\s+)?(.+)$"
+            "^(?:(?:buka|bukakan|jalankan)\\s+)?(?:aplikasi\\s+)?(?:whatsapp|whats\\s*app|w\\s*a|wa)(?:\\s*(?:chat|percakapan|pesan))?\\s*(?:(?:dengan|ke|kontak)\\s*)?(.+)$"
         ).matchEntire(text)?.groupValues?.get(1)?.trim()
+            ?.replace(Regex("^(?:bernama|atas nama)\\s+"), "")
+            ?.trim()
         if (!whatsappContact.isNullOrBlank()) {
             val contactIntent = Intent(this, WhatsAppContactActivity::class.java).apply {
                 putExtra(WhatsAppContactActivity.EXTRA_CONTACT_NAME, whatsappContact)
@@ -1451,10 +1454,11 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        val requestsWhatsApp = text == "wa" || text == "whatsapp" ||
-            text == "buka wa" || text == "buka whatsapp" ||
-            text == "buka aplikasi wa" || text == "buka aplikasi whatsapp" ||
-            text == "bukakan wa" || text == "bukakan whatsapp"
+        val requestsWhatsApp = text == "wa" || text == "w a" || text == "whatsapp" ||
+            text == "buka wa" || text == "buka w a" || text == "buka whatsapp" ||
+            text == "buka whats app" || text == "buka aplikasi wa" ||
+            text == "buka aplikasi whatsapp" || text == "bukakan wa" ||
+            text == "bukakan whatsapp" || text == "jalankan whatsapp"
         if (requestsWhatsApp) {
             when (openAppByName("WhatsApp")) {
                 AppOpenResult.OPENED -> showMessage("WhatsApp dibuka.")
