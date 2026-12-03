@@ -192,8 +192,13 @@ class FloatingVoiceService : Service() {
                     VipEntitlementCache.save(this, uid, true, expiresAt, false)
                     configureMode(true)
                 } else {
+                    // Tidak ada VIP aktif berarti mode Standar; Trial otomatis telah dinonaktifkan.
                     VipEntitlementCache.clear(this, uid)
-                    verifyTrialEntitlement(uid, verificationId)
+                    trialListener?.remove()
+                    trialListener = null
+                    trialExpiryRunnable?.let { handler.removeCallbacks(it) }
+                    trialExpiryRunnable = null
+                    configureMode(false)
                 }
             }
             .addOnFailureListener {
@@ -852,30 +857,22 @@ class FloatingVoiceService : Service() {
     private fun startVoiceRecognition() {
         if (listening || !serviceInitialized) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            showMessage("Izin mikrofon diperlukan agar mode siaga VIP dapat berjalan.")
-            return
-        }
-
-        // Jangan pernah jatuh kembali ke layanan pengenalan suara cloud.
-        // API on-device tersedia mulai Android 12 (API 31).
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            showMessage("Pengenalan suara offline memerlukan Android 12 atau lebih baru pada versi aplikasi ini.")
-            return
-        }
-
-        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            showMessage("Pengenalan suara offline tidak tersedia. Periksa dukungan layanan suara offline dan paket Bahasa Indonesia di perangkat.")
+            showMessage("Izin mikrofon diperlukan. Izinkan akses mikrofon untuk M Asisten.")
             return
         }
 
         try {
+            speechRecognizer?.cancel()
             speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
 
-            speechRecognizer?.setRecognitionListener(
+            // Gunakan layanan pengenalan suara Android standar. Ini memungkinkan
+            // Google Speech Services memakai paket offline bila tersedia dan jaringan
+            // bila diperlukan, sehingga tidak gagal hanya karena model offline belum terpasang.
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer = recognizer
+            recognizer.setRecognitionListener(
                 object : RecognitionListener {
                     override fun onReadyForSpeech(params: android.os.Bundle?) {
-                        // Status layar tidak dibacakan agar instruksi suara tidak berulang.
                         showMessage(
                             if (awaitingWakeWord) "Menunggu panggilan Hallo M..."
                             else "Mendengarkan perintah...",
@@ -890,41 +887,36 @@ class FloatingVoiceService : Service() {
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() {
-                        showMessage("Memproses suara...")
+                        showMessage("Memproses suara...", speak = false)
                     }
 
                     override fun onError(error: Int) {
                         listening = false
                         val wasWaitingForWakeWord = awaitingWakeWord
-                        val retryWakeWord = wasWaitingForWakeWord && (
-                            error == SpeechRecognizer.ERROR_NO_MATCH ||
-                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
-                            error == SpeechRecognizer.ERROR_NETWORK ||
-                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
-                        )
                         if (vipMode && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                            // SpeechRecognizer menutup sesi setelah timeout atau hasil tertentu.
-                            // VIP+ selalu membuat sesi baru agar kata pemicu tetap dipantau.
                             awaitingWakeWord = true
                             showMessage("Menunggu panggilan Hallo M...", speak = false)
-                            val retryDelay = when {
-                                retryWakeWord -> 900L
-                                error == SpeechRecognizer.ERROR_AUDIO -> 1800L
-                                error == SpeechRecognizer.ERROR_NETWORK ||
-                                    error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 30_000L
-                                else -> 3_000L
+                            val retryDelay = when (error) {
+                                SpeechRecognizer.ERROR_AUDIO -> 1800L
+                                SpeechRecognizer.ERROR_NETWORK,
+                                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
+                                SpeechRecognizer.ERROR_NO_MATCH,
+                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 900L
+                                else -> 2500L
                             }
                             resumeVipWakeWordListening(retryDelay)
                             return
                         }
+
                         awaitingWakeWord = false
                         val detail = when (error) {
-                            SpeechRecognizer.ERROR_AUDIO -> "Masalah pada input mikrofon"
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Izin mikrofon belum diberikan"
+                            SpeechRecognizer.ERROR_AUDIO -> "Masalah pada input mikrofon. Coba tutup aplikasi lain yang memakai mikrofon."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Izin mikrofon belum diberikan."
                             SpeechRecognizer.ERROR_NETWORK,
-                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Pengenalan suara offline gagal. Pastikan paket Bahasa Indonesia offline tersedia di perangkat."
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Layanan pengenalan suara tidak terhubung. Periksa internet atau paket suara offline."
                             SpeechRecognizer.ERROR_NO_MATCH,
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Suara tidak dikenali. Ketuk widget untuk mencoba lagi."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Suara tidak tertangkap. Ketuk widget lalu ucapkan perintah dengan jelas."
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mesin pengenal suara sedang sibuk. Ketuk widget beberapa saat lagi."
                             else -> "Pengenalan suara gagal (kode $error). Ketuk widget untuk mencoba lagi."
                         }
                         showMessage(detail)
@@ -945,7 +937,7 @@ class FloatingVoiceService : Service() {
                             } else {
                                 awaitingWakeWord = true
                                 showMessage("Menunggu panggilan Hallo M...", speak = false)
-                                scheduleWakeWordListening(600L)
+                                scheduleWakeWordListening(700L)
                             }
                             return
                         }
@@ -956,10 +948,8 @@ class FloatingVoiceService : Service() {
                             showMessage("Perintah: $words", speak = false)
                             executeCommand(words)
                         } else {
-                            showMessage("Perintah tidak dikenali. Menunggu panggilan Hallo M...", speak = false)
+                            showMessage("Perintah tidak dikenali. Ketuk widget untuk mencoba lagi.")
                         }
-                        // Setelah satu perintah VIP+ selesai, selalu kembali ke mode wake-word,
-                        // termasuk saat aplikasi tujuan dibuka ketika perangkat sedang offline.
                         if (vipMode) resumeVipWakeWordListening(2200L)
                     }
 
@@ -982,131 +972,29 @@ class FloatingVoiceService : Service() {
                 @Suppress("DEPRECATION")
                 resources.configuration.locale ?: Locale.getDefault()
             }
-            val deviceLanguageTag = deviceLocale.toLanguageTag().takeIf { it.isNotBlank() } ?: "en-US"
+            val deviceLanguageTag = if (deviceLocale.language.equals("id", ignoreCase = true)) {
+                "id-ID"
+            } else {
+                deviceLocale.toLanguageTag().takeIf { it.isNotBlank() } ?: "en-US"
+            }
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                // Pengenalan suara mengikuti bahasa utama perangkat.
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, deviceLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, deviceLanguageTag)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
 
-            val recognizer = speechRecognizer
-                ?: throw IllegalStateException("Mesin suara offline tidak tersedia")
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // Pilih bahasa perangkat jika tersedia; jika tidak, gunakan English (US).
-                listening = true
-                val callbackExecutor = java.util.concurrent.Executor { task ->
-                    handler.post(task)
-                }
-                recognizer.checkRecognitionSupport(
-                    intent,
-                    callbackExecutor,
-                    object : android.speech.RecognitionSupportCallback {
-                        override fun onSupportResult(
-                            support: android.speech.RecognitionSupport
-                        ) {
-                            if (speechRecognizer !== recognizer) return
-                            fun hasLanguage(languages: List<String>, language: String): Boolean =
-                                languages.any {
-                                    Locale.forLanguageTag(it).language.equals(language, ignoreCase = true)
-                                }
-
-                            val preferredLanguage = deviceLocale.language.ifBlank { "en" }
-                            val targetLanguage = when {
-                                hasLanguage(support.installedOnDeviceLanguages, preferredLanguage) ||
-                                    hasLanguage(support.pendingOnDeviceLanguages, preferredLanguage) ||
-                                    hasLanguage(support.supportedOnDeviceLanguages, preferredLanguage) -> deviceLanguageTag
-                                hasLanguage(support.installedOnDeviceLanguages, "en") ||
-                                    hasLanguage(support.pendingOnDeviceLanguages, "en") ||
-                                    hasLanguage(support.supportedOnDeviceLanguages, "en") -> "en-US"
-                                else -> null
-                            }
-
-                            if (targetLanguage == null) {
-                                listening = false
-                                showMessage(
-                                    "Paket suara offline untuk bahasa perangkat dan Bahasa Inggris belum tersedia. VIP akan memeriksa kembali otomatis.",
-                                    speak = false
-                                )
-                                if (vipMode) resumeVipWakeWordListening(60_000L)
-                                return
-                            }
-
-                            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, targetLanguage)
-                            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, targetLanguage)
-                            when {
-                                hasLanguage(support.installedOnDeviceLanguages, Locale.forLanguageTag(targetLanguage).language) -> {
-                                    try {
-                                        recognizer.startListening(intent)
-                                        listening = true
-                                    } catch (_: Exception) {
-                                        listening = false
-                                        showMessage("Could not start offline speech recognition.")
-                                    }
-                                }
-                                hasLanguage(support.pendingOnDeviceLanguages, Locale.forLanguageTag(targetLanguage).language) -> {
-                                    listening = false
-                                    showMessage(
-                                        "Paket bahasa offline sedang disiapkan Android. VIP akan mencoba kembali otomatis.",
-                                        speak = false
-                                    )
-                                    if (vipMode) resumeVipWakeWordListening(30_000L)
-                                }
-                                else -> {
-                                    listening = false
-                                    showMessage(
-                                        "Paket bahasa offline belum terpasang. Hubungkan internet untuk mengunduhnya; VIP akan memeriksa kembali otomatis.",
-                                        speak = false
-                                    )
-                                    try {
-                                        recognizer.triggerModelDownload(intent)
-                                    } catch (_: Exception) {
-                                        showMessage(
-                                            "Unduhan paket suara gagal dimulai. Periksa pengaturan suara Android.",
-                                            speak = false
-                                        )
-                                    }
-                                    if (vipMode) resumeVipWakeWordListening(60_000L)
-                                }
-                            }
-                        }
-
-                        override fun onError(error: Int) {
-                            if (speechRecognizer !== recognizer) return
-                            if (error == SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT) {
-                                try {
-                                    recognizer.startListening(intent)
-                                    listening = true
-                                } catch (_: Exception) {
-                                    listening = false
-                                    showMessage("Could not start offline speech recognition.")
-                                }
-                            } else {
-                                listening = false
-                                showMessage("Could not check offline speech-language support (code $error).")
-                            }
-                        }
-                    }
-                )
-            } else {
-                // Android 6–12: gunakan bahasa perangkat yang dipilih pada intent.
-                listening = true
-                recognizer.startListening(intent)
-            }
-        } catch (_: Exception) {
+            listening = true
+            recognizer.startListening(intent)
+        } catch (error: Exception) {
             listening = false
-            showMessage("Mikrofon atau mesin pengenalan suara offline tidak dapat diaktifkan.")
-            if (awaitingWakeWord) scheduleWakeWordListening(1800L)
+            showMessage("Mesin pengenal suara tidak dapat dimulai: ${error.localizedMessage ?: "periksa layanan Google Speech Services"}.")
+            if (vipMode && awaitingWakeWord) resumeVipWakeWordListening(3000L)
         }
     }
-
     private fun localizeVoiceMessage(message: String): String {
         val language = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             resources.configuration.locales[0]?.language
