@@ -1441,11 +1441,22 @@ class FloatingVoiceService : Service() {
         // Tangani WhatsApp sebelum pencarian aplikasi umum.
         // Toleransi variasi ucapan: "buka wa Haryanto", "buka whatsapp Haryanto",
         // "buka WA dengan Haryanto", serta hasil ASR yang merapatkan kata.
-        val whatsappContact = Regex(
+        val explicitWhatsAppContact = Regex(
             "^(?:(?:buka|bukakan|jalankan)\\s+)?(?:aplikasi\\s+)?(?:whatsapp|whats\\s*app|w\\s*a|wa)(?:\\s*(?:chat|percakapan|pesan))?\\s*(?:(?:dengan|ke|kontak)\\s*)?(.+)$"
-        ).matchEntire(text)?.groupValues?.get(1)?.trim()
-            ?.replace(Regex("^(?:bernama|atas nama)\\s+"), "")
+        ).matchEntire(text)?.groupValues?.get(1)
+
+        // Beberapa mesin dikte mengubah ucapan "buka WA, Bang Haryanto"
+        // menjadi "buka aplikasi Bang Haryanto". Kenali bentuk sapaan ini
+        // sebagai nama kontak WhatsApp, bukan nama aplikasi Android.
+        val dictatedHonorificContact = Regex(
+            "^(?:buka|bukakan)\\s+aplikasi\\s+(?:bang|pak|mas)\\s+(.+)$"
+        ).matchEntire(text)?.groupValues?.get(1)
+
+        val whatsappContact = (explicitWhatsAppContact ?: dictatedHonorificContact)
             ?.trim()
+            ?.replace(Regex("^(?:(?:bernama|atas nama)\\s+|(?:bang|pak|mas)\\s+)"), "")
+            ?.trim()
+
         if (!whatsappContact.isNullOrBlank()) {
             val contactIntent = Intent(this, WhatsAppContactActivity::class.java).apply {
                 putExtra(WhatsAppContactActivity.EXTRA_CONTACT_NAME, whatsappContact)
