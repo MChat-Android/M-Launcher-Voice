@@ -1019,7 +1019,6 @@ class FloatingVoiceService : Service() {
             "Status Bluetooth tidak dapat dibaca pada perangkat ini." to "Bluetooth status cannot be read on this device.",
             "Ucapkan nyalakan senter atau matikan senter" to "Say turn on flashlight or turn off flashlight.",
             "Ucapkan naikkan volume, turunkan volume, atau matikan suara" to "Say increase volume, decrease volume, or mute sound.",
-            "Mikrofon atau mesin pengenalan suara offline tidak dapat diaktifkan." to "The microphone or offline speech recognition engine could not be started.",
             "Widget mikrofon sedang berjalan" to "The microphone widget is running",
             "Mode siaga VIP aktif, tetapi penghemat daya perangkat dapat membatasi mikrofon." to "VIP standby is active, but the device battery saver may restrict the microphone.",
             "VIP berakhir. Kembali ke sistem Standar." to "VIP has expired. Returning to Standard mode.",
@@ -1546,9 +1545,15 @@ class FloatingVoiceService : Service() {
         if (text.contains("uptime") ||
             text.contains("waktu aktif hp") ||
             text.contains("lama hp menyala") ||
+            text.contains("lama ponsel menyala") ||
             text.contains("sudah menyala berapa lama") ||
             text.contains("hp menyala berapa lama") ||
-            text.contains("sejak kapan hp menyala")
+            text.contains("sejak kapan hp menyala") ||
+            text.contains("waktu sejak restart") ||
+            text.contains("waktu sejak dinyalakan") ||
+            text.contains("uptime perangkat") ||
+            text.contains("berapa lama hp hidup") ||
+            text.contains("sudah berapa lama hp")
         ) {
             try {
                 var remainingMillis = android.os.SystemClock.elapsedRealtime()
@@ -2429,34 +2434,6 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        // Lama perangkat menyala sejak boot/restart terakhir.
-        if (
-            text.contains("lama hp menyala") ||
-            text.contains("lama ponsel menyala") ||
-            text.contains("waktu sejak restart") ||
-            text.contains("waktu sejak dinyalakan") ||
-            text.contains("uptime perangkat") ||
-            text.contains("berapa lama hp hidup") ||
-            text.contains("sudah berapa lama hp")
-        ) {
-            try {
-                val elapsed = android.os.SystemClock.elapsedRealtime()
-                val totalMinutes = elapsed / 60000L
-                val days = totalMinutes / 1440L
-                val hours = (totalMinutes % 1440L) / 60L
-                val minutes = totalMinutes % 60L
-                val durationText = buildString {
-                    if (days > 0L) append("$days hari ")
-                    if (hours > 0L) append("$hours jam ")
-                    append("$minutes menit")
-                }.trim()
-                showMessage("Perangkat sudah menyala selama $durationText sejak terakhir dinyalakan atau dimulai ulang.")
-            } catch (_: Exception) {
-                showMessage("Maaf, lama waktu perangkat menyala tidak dapat dibaca.")
-            }
-            return
-        }
-
         // Membaca teknologi/kimia baterai yang dilaporkan Android.
         if (
             text.contains("jenis baterai") ||
@@ -3024,8 +3001,7 @@ class FloatingVoiceService : Service() {
             text == "home" ||
             text == "buka home" ||
             text.contains("layar utama") ||
-            text.contains("halaman utama") ||
-            text == "home"
+            text.contains("halaman utama")
         ) {
             val intent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
