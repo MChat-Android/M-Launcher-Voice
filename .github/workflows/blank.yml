@@ -216,7 +216,8 @@ jobs:
 
   publish-release:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Publish only successful builds from main (push or manual run); PR builds never replace the public APK.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     env:
       VERSION_CODE: ${{ needs.build.outputs.version_code }}
