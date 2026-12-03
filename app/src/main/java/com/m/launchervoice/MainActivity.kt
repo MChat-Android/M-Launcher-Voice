@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private val Navy = Color(0xFF07111F)
 private val Panel = Color(0xFF111F32)
@@ -1660,6 +1661,22 @@ private fun MLauncherHome(
 
             var updateStatus by remember { mutableStateOf("Pembaruan aplikasi diperiksa melalui GitHub.") }
             var updateBusy by remember { mutableStateOf(false) }
+            var updateProgress by remember { mutableIntStateOf(0) }
+            LaunchedEffect(updateBusy) {
+                while (updateBusy) {
+                    val progress = MAsistenInAppUpdater.getDownloadProgress(updateContext)
+                    if (progress != null) {
+                        if (progress < 0) {
+                            updateBusy = false
+                            updateStatus = "Unduhan pembaruan gagal. Silakan coba lagi."
+                        } else {
+                            updateProgress = progress
+                            if (progress >= 100) updateBusy = false
+                        }
+                    }
+                    delay(350)
+                }
+            }
             var showStandardApps by remember { mutableStateOf(false) }
 
             // Akses akun dan pembaruan ditempatkan di bagian atas agar selalu mudah ditemukan.
@@ -1681,7 +1698,15 @@ private fun MLauncherHome(
                                 updateBusy = true
                                 MAsistenInAppUpdater.checkAndInstall(updateContext) { status ->
                                     updateStatus = status
-                                    updateBusy = status.startsWith("Memeriksa")
+                                    if (status.startsWith("Memeriksa")) {
+                                        updateBusy = true
+                                        updateProgress = 0
+                                    } else if (status.startsWith("Mengunduh") || status.startsWith("Unduhan pembaruan masih berlangsung")) {
+                                        updateBusy = true
+                                    } else {
+                                        updateBusy = false
+                                        if (status.contains("sudah menggunakan versi terbaru")) updateProgress = 0
+                                    }
                                 }
                             },
                             enabled = !updateBusy,
@@ -1699,6 +1724,15 @@ private fun MLauncherHome(
                         ) {
                             Text(mAsistenUiText("LOGOUT", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                         }
+                    }
+                    if (updateBusy && updateStatus.startsWith("Mengunduh")) {
+                        Spacer(Modifier.height(7.dp))
+                        LinearProgressIndicator(
+                            progress = { updateProgress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),
+                            color = Color(0xFF22C55E),
+                            trackColor = Color(0xFF294235)
+                        )
                     }
                     Text(updateStatus, color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
                 }
