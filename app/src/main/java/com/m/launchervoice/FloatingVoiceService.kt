@@ -1437,6 +1437,32 @@ class FloatingVoiceService : Service() {
             .replace(Regex("\\b(terangin|cerahkan)\\b"), "terang")
             .replace(Regex("\\b(gelapin|redupkan)\\b"), "redup")
 
+        // Tangani WhatsApp lebih awal agar tidak jatuh ke pencarian aplikasi umum.
+        // "Buka WA/WhatsApp" membuka aplikasi; tambahan nama setelahnya membuka chat kontak.
+        val whatsappContact = Regex(
+            "^(?:buka|bukakan)\\s+(?:aplikasi\\s+)?(?:whatsapp|wa)(?:\\s+(?:chat|percakapan|pesan))?\\s+(?:(?:dengan|ke|kontak)\\s+)?(.+)$"
+        ).matchEntire(text)?.groupValues?.get(1)?.trim()
+        if (!whatsappContact.isNullOrBlank()) {
+            val contactIntent = Intent(this, WhatsAppContactActivity::class.java).apply {
+                putExtra(WhatsAppContactActivity.EXTRA_CONTACT_NAME, whatsappContact)
+            }
+            launchVipApp(contactIntent)
+            return
+        }
+
+        val requestsWhatsApp = text == "wa" || text == "whatsapp" ||
+            text == "buka wa" || text == "buka whatsapp" ||
+            text == "buka aplikasi wa" || text == "buka aplikasi whatsapp" ||
+            text == "bukakan wa" || text == "bukakan whatsapp"
+        if (requestsWhatsApp) {
+            when (openAppByName("WhatsApp")) {
+                AppOpenResult.OPENED -> showMessage("WhatsApp dibuka.")
+                AppOpenResult.NOT_FOUND -> showMessage("WhatsApp tidak ditemukan. Pastikan aplikasinya terpasang.")
+                AppOpenResult.AMBIGUOUS -> Unit
+            }
+            return
+        }
+
         // Fasilitas kendali perangkat tertentu hanya tersedia untuk anggota VIP.
         // Pemeriksaan dilakukan sebelum seluruh dispatcher agar semua variasi ucapan
         // dan jalur perintah mendapat pembatasan yang sama.
@@ -3094,32 +3120,6 @@ class FloatingVoiceService : Service() {
                 Intent(Intent.ACTION_DIAL)
             }
             launchIntent(dialIntent)
-            return
-        }
-
-        // Perintah membuka percakapan WhatsApp berdasarkan nama kontak.
-        // Tidak pernah mengirim pesan; hanya membuka ruang chat yang cocok.
-        val whatsappContact = Regex(
-            "^(?:buka|bukakan)\\s+(?:wa|whatsapp)(?:\\s+(?:chat|percakapan|pesan))?\\s+(?:dengan\\s+|ke\\s+)?(.+)$"
-        ).matchEntire(text)?.groupValues?.get(1)?.trim()
-        if (!whatsappContact.isNullOrBlank()) {
-            val contactIntent = Intent(this, WhatsAppContactActivity::class.java).apply {
-                putExtra(WhatsAppContactActivity.EXTRA_CONTACT_NAME, whatsappContact)
-            }
-            launchVipApp(contactIntent)
-            return
-        }
-
-        // Perintah tanpa nama kontak tetap membuka halaman utama WhatsApp.
-        val requestsWhatsApp = text == "wa" || text == "whatsapp" ||
-            text == "buka wa" || text == "buka whatsapp" ||
-            text == "bukakan wa" || text == "bukakan whatsapp"
-        if (requestsWhatsApp) {
-            when (openAppByName("WhatsApp")) {
-                AppOpenResult.OPENED -> showMessage("WhatsApp dibuka.")
-                AppOpenResult.NOT_FOUND -> showMessage("WhatsApp tidak ditemukan. Pastikan aplikasinya terpasang.")
-                AppOpenResult.AMBIGUOUS -> Unit
-            }
             return
         }
 
