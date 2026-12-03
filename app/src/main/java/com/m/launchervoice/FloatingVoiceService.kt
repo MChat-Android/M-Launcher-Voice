@@ -2057,34 +2057,6 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        // Membuka halaman pengaturan keyboard Android melalui perintah suara.
-        if (
-            text == "buka pengaturan keyboard" ||
-            text == "pengaturan keyboard hp" ||
-            text == "ubah keyboard hp" ||
-            text == "ganti keyboard hp" ||
-            text == "atur keyboard hp" ||
-            text == "buka pengaturan papan ketik"
-        ) {
-            showMessage("Membuka pengaturan keyboard perangkat...")
-            openSettings(Settings.ACTION_INPUT_METHOD_SETTINGS)
-            return
-        }
-
-        // Membuka pengaturan aksesibilitas Android melalui perintah suara.
-        if (
-            text == "buka pengaturan aksesibilitas" ||
-            text == "pengaturan aksesibilitas hp" ||
-            text == "atur aksesibilitas hp" ||
-            text == "fitur aksesibilitas" ||
-            text == "buka menu aksesibilitas" ||
-            text == "pengaturan kemudahan akses"
-        ) {
-            showMessage("Membuka pengaturan aksesibilitas perangkat...")
-            openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            return
-        }
-
         // Memeriksa apakah perangkat memiliki kunci layar yang aman dan status layar terkunci.
         if (
             text == "status kunci layar hp" ||
@@ -3313,24 +3285,38 @@ class FloatingVoiceService : Service() {
         // Pengaturan lokasi/GPS ditangani satu kali pada blok khusus di bawah,
         // setelah pemeriksaan perintah status lokasi agar tidak bertabrakan.
 
-        // Membuka pengaturan aksesibilitas Android.
+        // Semua alias aksesibilitas diarahkan ke satu fungsi pembuka pengaturan.
         if (
             text == "pengaturan aksesibilitas" ||
             text == "aksesibilitas" ||
             text == "atur aksesibilitas" ||
-            text == "buka aksesibilitas"
+            text == "buka aksesibilitas" ||
+            text == "buka pengaturan aksesibilitas" ||
+            text == "pengaturan aksesibilitas hp" ||
+            text == "atur aksesibilitas hp" ||
+            text == "fitur aksesibilitas" ||
+            text == "buka menu aksesibilitas" ||
+            text == "pengaturan kemudahan akses"
         ) {
+            showMessage("Membuka pengaturan aksesibilitas perangkat...")
             openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             return
         }
 
-        // Membuka pengaturan keyboard dan metode masukan.
+        // Semua alias keyboard diarahkan ke satu fungsi pembuka pengaturan input.
         if (
             text == "pengaturan keyboard" ||
             text == "keyboard" ||
             text == "atur keyboard" ||
-            text == "buka keyboard"
+            text == "buka keyboard" ||
+            text == "buka pengaturan keyboard" ||
+            text == "pengaturan keyboard hp" ||
+            text == "ubah keyboard hp" ||
+            text == "ganti keyboard hp" ||
+            text == "atur keyboard hp" ||
+            text == "buka pengaturan papan ketik"
         ) {
+            showMessage("Membuka pengaturan keyboard perangkat...")
             openSettings(Settings.ACTION_INPUT_METHOD_SETTINGS)
             return
         }
