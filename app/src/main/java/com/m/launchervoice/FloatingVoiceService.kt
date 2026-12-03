@@ -192,13 +192,9 @@ class FloatingVoiceService : Service() {
                     VipEntitlementCache.save(this, uid, true, expiresAt, false)
                     configureMode(true)
                 } else {
-                    // Tidak ada VIP aktif berarti mode Standar; Trial otomatis telah dinonaktifkan.
-                    VipEntitlementCache.clear(this, uid)
-                    trialListener?.remove()
-                    trialListener = null
-                    trialExpiryRunnable?.let { handler.removeCallbacks(it) }
-                    trialExpiryRunnable = null
-                    configureMode(false)
+                    // VIP berbayar tidak aktif: verifikasi Trial 72 jam sebelum memilih Standar.
+                    // Jangan menghapus cache atau menurunkan mode sebelum Trial diperiksa.
+                    verifyTrialEntitlement(uid, verificationId)
                 }
             }
             .addOnFailureListener {
@@ -709,6 +705,12 @@ class FloatingVoiceService : Service() {
                         @Suppress("DEPRECATION")
                         resources.configuration.locale ?: Locale.getDefault()
                     }
+                    engine.setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
                     val preferredResult = engine.setLanguage(preferredLocale)
                     textToSpeechReady = preferredResult >= TextToSpeech.LANG_AVAILABLE
                     if (!textToSpeechReady) {
@@ -1297,12 +1299,19 @@ class FloatingVoiceService : Service() {
         }
         try {
             val utteranceId = "m_voice_response_" + System.currentTimeMillis()
-            engine.speak(
+            val result = engine.speak(
                 message,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
                 utteranceId
             )
+            if (result == TextToSpeech.ERROR) {
+                pendingSpeechResponse = message
+                showMessage(
+                    "Balasan suara tidak dapat diputar. Periksa mesin Text-to-Speech dan volume media perangkat.",
+                    speak = false
+                )
+            }
         } catch (_: Exception) {
             pendingSpeechResponse = message
         }
