@@ -1417,6 +1417,26 @@ class FloatingVoiceService : Service() {
             .replace(Regex("\\b(terangin|cerahkan)\\b"), "terang")
             .replace(Regex("\\b(gelapin|redupkan)\\b"), "redup")
 
+        // Fasilitas kendali perangkat tertentu hanya tersedia untuk anggota VIP.
+        // Pemeriksaan dilakukan sebelum seluruh dispatcher agar semua variasi ucapan
+        // dan jalur perintah mendapat pembatasan yang sama.
+        val vipOnlyDeviceControl =
+            text.contains("wifi") || text.contains("wi fi") || text.contains("wi-fi") ||
+            text.contains("bluetooth") ||
+            text.contains("hotspot") || text.contains("hot spot") || text.contains("tethering") ||
+            text.contains("volume") || text.contains("suara") ||
+            text.contains("kecerahan") || text.contains("brightness") ||
+            (text.contains("layar") && (
+                text.contains("terang") || text.contains("redup") ||
+                text.contains("naik") || text.contains("turun")
+            )) ||
+            text.contains("pengaturan") || text.contains("setelan") ||
+            text.contains("settings") || text.contains("phone settings")
+        if (!vipMode && vipOnlyDeviceControl) {
+            showMessage("Fitur ini khusus VIP. Aktifkan VIP untuk menggunakan kendali Wi-Fi, Bluetooth, hotspot, volume, kecerahan, dan pengaturan ponsel.")
+            return
+        }
+
         if (text.contains("daftar aplikasi") ||
             text.contains("aplikasi terpasang") ||
             text.contains("lihat aplikasi") ||
