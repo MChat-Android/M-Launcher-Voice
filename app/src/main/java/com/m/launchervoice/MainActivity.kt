@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -81,26 +80,24 @@ private fun MAsistenHome() {
     var downloadedUpdate by remember { mutableStateOf<File?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var speechLanguage by remember { mutableStateOf("Menyiapkan suara perangkat...") }
 
-    val tts = remember {
-        TextToSpeech(context) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                // Bahasa Indonesia dipilih setelah mesin TTS siap.
-            }
+    val speechOutput = remember {
+        StandardSpeechOutput(context) { ready, languageLabel ->
+            speechLanguage = if (ready) "Bahasa suara: $languageLabel" else languageLabel
         }
     }
 
-    DisposableEffect(tts) {
-        onDispose { tts.shutdown() }
+    DisposableEffect(speechOutput) {
+        onDispose { speechOutput.shutdown() }
     }
 
     fun speak(message: String) {
-        tts.language = Locale("id", "ID")
-        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "m_asisten_reply")
+        speechOutput.speak(message)
     }
 
     fun handleCommand(raw: String) {
-        val command = raw.lowercase(Locale("id", "ID")).trim()
+        val command = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\\\s+"), " ")
         recognizedText = raw
         when {
             command.contains("buka telepon") || command.contains("buka panggilan") -> {
