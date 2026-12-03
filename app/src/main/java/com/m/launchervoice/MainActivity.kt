@@ -100,34 +100,63 @@ private fun MAsistenHome() {
         val command = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
         recognizedText = raw
         when {
+            command.contains("bantuan perintah") || command == "bantuan" -> {
+                statusText = "Daftar perintah dasar dibacakan"
+                speak("Ucapkan: buka telepon, buka pesan, buka kamera, buka kontak, buka jam, buka kalender, buka peta, buka pengaturan, atau buka browser.")
+            }
             command.contains("buka telepon") || command.contains("buka panggilan") -> {
-                val intent = Intent(Intent.ACTION_DIAL)
-                runCatching { context.startActivity(intent) }
-                statusText = "Membuka telepon"
-                speak("Membuka telepon")
+                val opened = runCatching { context.startActivity(Intent(Intent.ACTION_DIAL)) }.isSuccess
+                statusText = if (opened) "Membuka telepon" else "Aplikasi telepon tidak tersedia"
+                speak(statusText)
             }
             command.contains("buka pesan") || command.contains("buka sms") -> {
                 val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
                 val opened = runCatching { context.startActivity(intent) }.isSuccess
                 statusText = if (opened) "Membuka pesan" else "Aplikasi pesan tidak ditemukan"
-                speak(if (opened) "Membuka pesan" else "Aplikasi pesan tidak ditemukan")
+                speak(statusText)
             }
             command.contains("buka kamera") || command.contains("ambil foto") -> {
                 val intent = Intent("android.media.action.STILL_IMAGE_CAMERA")
                 val opened = runCatching { context.startActivity(intent) }.isSuccess
                 statusText = if (opened) "Membuka kamera" else "Kamera tidak tersedia"
-                speak(if (opened) "Membuka kamera" else "Kamera tidak tersedia")
+                speak(statusText)
+            }
+            command.contains("buka kontak") || command.contains("lihat kontak") -> {
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS)
+                val opened = runCatching { context.startActivity(intent) }.isSuccess
+                statusText = if (opened) "Membuka kontak" else "Aplikasi kontak tidak tersedia"
+                speak(statusText)
+            }
+            command.contains("buka jam") || command.contains("buka alarm") -> {
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_ALARM)
+                val opened = runCatching { context.startActivity(intent) }.isSuccess
+                statusText = if (opened) "Membuka jam" else "Aplikasi jam tidak tersedia"
+                speak(statusText)
+            }
+            command.contains("buka kalender") -> {
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)
+                val opened = runCatching { context.startActivity(intent) }.isSuccess
+                statusText = if (opened) "Membuka kalender" else "Aplikasi kalender tidak tersedia"
+                speak(statusText)
+            }
+            command.contains("buka peta") || command.contains("buka maps") -> {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
+                val opened = runCatching { context.startActivity(intent) }.isSuccess
+                statusText = if (opened) "Membuka peta" else "Aplikasi peta tidak tersedia"
+                speak(statusText)
             }
             command.contains("buka pengaturan") || command.contains("buka setelan") -> {
-                runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-                statusText = "Membuka pengaturan"
-                speak("Membuka pengaturan")
+                val opened = runCatching {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                }.isSuccess
+                statusText = if (opened) "Membuka pengaturan" else "Pengaturan tidak dapat dibuka"
+                speak(statusText)
             }
             command.contains("buka browser") || command.contains("buka internet") -> {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
                 val opened = runCatching { context.startActivity(intent) }.isSuccess
                 statusText = if (opened) "Membuka browser" else "Browser tidak tersedia"
-                speak(if (opened) "Membuka browser" else "Browser tidak tersedia")
+                speak(statusText)
             }
             command.contains("mode vip") || command.contains("fitur vip") -> {
                 statusText = if (vipActive) "Mode VIP aktif" else "Mode VIP belum aktif"
@@ -135,7 +164,7 @@ private fun MAsistenHome() {
             }
             else -> {
                 statusText = "Perintah belum dikenali"
-                speak("Maaf, perintah belum dikenali")
+                speak("Maaf, perintah belum dikenali. Ucapkan bantuan perintah untuk mendengar daftar perintah.")
             }
         }
     }
