@@ -107,10 +107,17 @@ service cloud.firestore {
         || (isAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'membershipStatus', 'membershipPlan', 'startedAt',
-            'expiresAt', 'verifiedPaymentRequestId', 'updatedAt'
+            'expiresAt', 'verifiedPaymentRequestId', 'updatedAt',
+            'testMode', 'testPaymentRequestId'
           ])
           && request.resource.data.membershipStatus in ['ACTIVE', 'FREE']
-          && request.resource.data.updatedAt == request.time);
+          && request.resource.data.updatedAt == request.time
+          // Admin app may remove legacy simulation markers during a real payment
+          // verification, but cannot create or modify those markers.
+          && (!('testMode' in request.resource.data)
+            || request.resource.data.testMode == resource.data.testMode)
+          && (!('testPaymentRequestId' in request.resource.data)
+            || request.resource.data.testPaymentRequestId == resource.data.testPaymentRequestId));
 
       allow delete: if false;
     }
