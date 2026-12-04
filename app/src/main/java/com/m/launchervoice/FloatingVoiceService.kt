@@ -890,32 +890,32 @@ class FloatingVoiceService : Service() {
         }, delayMs)
     }
 
-    // SpeechRecognizer Android/Google dapat memutar bunyi sistem singkat saat mikrofon dibuka.
-    // Redam STREAM_SYSTEM hanya sesaat, lalu pulihkan volume sebelumnya tanpa mengubah pengaturan permanen.
+    // Tahan STREAM_SYSTEM tetap senyap selama SpeechRecognizer aktif.
+    // Bunyi awal dan akhir dapat muncul pada waktu berbeda; timer 350 ms sebelumnya terlalu singkat.
+    // Hanya STREAM_SYSTEM yang disentuh. Volume media dan dering tidak diubah.
     private fun suppressRecognitionStartBeep() {
-        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         try {
-            if (recognitionBeepRestoreRunnable == null) {
-                systemVolumeBeforeRecognition = audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
+            val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+            if (systemVolumeBeforeRecognition == null) {
+                systemVolumeBeforeRecognition =
+                    audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
             }
-            audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0)
             recognitionBeepRestoreRunnable?.let { handler.removeCallbacks(it) }
-            val restore = Runnable {
-                val previous = systemVolumeBeforeRecognition
-                if (previous != null && audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
-                    try {
-                        audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, previous, 0)
-                    } catch (_: Exception) {}
-                }
-                systemVolumeBeforeRecognition = null
-                recognitionBeepRestoreRunnable = null
-            }
-            recognitionBeepRestoreRunnable = restore
-            handler.postDelayed(restore, 350L)
-        } catch (_: Exception) {
-            systemVolumeBeforeRecognition = null
             recognitionBeepRestoreRunnable = null
+            audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0)
+        } catch (_: Exception) {
+            // Pengenalan suara tetap berjalan jika perangkat menolak perubahan volume sistem.
         }
+    }
+
+    // Pulihkan setelah callback terminal, beri jeda singkat agar bunyi penutup ikut teredam.
+    private fun scheduleRecognitionBeepRestore(delayMs: Long = 900L) {
+        recognitionBeepRestoreRunnable?.let { handler.removeCallbacks(it) }
+        val restore = Runnable {
+            restoreRecognitionStartBeep()
+        }
+        recognitionBeepRestoreRunnable = restore
+        handler.postDelayed(restore, delayMs)
     }
 
     private fun restoreRecognitionStartBeep() {
@@ -926,6 +926,7 @@ class FloatingVoiceService : Service() {
         if (previous != null) {
             try {
                 val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                // Jangan menimpa perubahan volume yang dilakukan pengguna selama sesi.
                 if (audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
                     audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, previous, 0)
                 }
@@ -978,6 +979,7 @@ class FloatingVoiceService : Service() {
                         // Abaikan callback recognizer lama yang datang terlambat setelah sesi baru dimulai.
                         if (speechRecognizer !== recognizer) return
                         listening = false
+                        scheduleRecognitionBeepRestore()
                         val wasWaitingForWakeWord = awaitingWakeWord
                         if (vipMode && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                             val retryDelay = when (error) {
@@ -1026,6 +1028,7 @@ class FloatingVoiceService : Service() {
                         // Hasil dari sesi lama tidak boleh mengubah tahap sesi yang lebih baru.
                         if (speechRecognizer !== recognizer) return
                         listening = false
+                        scheduleRecognitionBeepRestore()
                         val wasAwaitingWakeWord = awaitingWakeWord
                         val candidates = results?.getStringArrayList(
                             SpeechRecognizer.RESULTS_RECOGNITION
