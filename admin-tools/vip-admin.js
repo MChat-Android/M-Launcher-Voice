@@ -56,6 +56,8 @@ async function main() {
         membershipPlan: "VIP+ Permanen",
         startedAt: now,
         expiresAt: null,
+        testMode: FieldValue.delete(),
+        testPaymentRequestId: FieldValue.delete(),
         updatedAt: now
       });
     });
@@ -83,6 +85,8 @@ async function main() {
         membershipPlan: "VIP+ Uji " + days + " Hari",
         startedAt: now,
         expiresAt,
+        testMode: true,
+        testPaymentRequestId: "ADMIN_TEMPORARY_TEST",
         updatedAt: now
       });
     });
@@ -117,17 +121,29 @@ async function main() {
       const plan = PLANS[payment.plan];
       if (!plan || payment.amountIdr !== plan.amount) throw new Error("Plan/amount mismatch; refusing activation.");
       const now = Timestamp.now();
-      const expiresAt = plan.days === null
-        ? null
-        : Timestamp.fromMillis(now.toMillis() + plan.days * 24 * 60 * 60 * 1000);
       const memberSnap = await tx.get(memberRef);
       if (!memberSnap.exists) throw new Error("VIP member profile does not exist. Ask the user to sign in to M Asisten first.");
+      const member = memberSnap.data();
+      const currentExpiry = member.expiresAt || null;
+      const existingPaidActive = member.membershipStatus === "ACTIVE" && member.testMode !== true;
+      const existingPermanent = existingPaidActive && currentExpiry === null;
+      const baseMillis = existingPaidActive && currentExpiry &&
+        currentExpiry.toMillis() > now.toMillis()
+        ? currentExpiry.toMillis()
+        : now.toMillis();
+      const expiresAt = plan.days === null || existingPermanent
+        ? null
+        : Timestamp.fromMillis(baseMillis + plan.days * 24 * 60 * 60 * 1000);
       tx.update(memberRef, {
         membershipStatus: "ACTIVE",
-        membershipPlan: payment.plan,
-        startedAt: now,
+        membershipPlan: existingPermanent ? "VIP+ Permanen" : payment.plan,
+        startedAt: existingPaidActive && currentExpiry && currentExpiry.toMillis() > now.toMillis()
+          ? (member.startedAt || now)
+          : now,
         expiresAt,
         verifiedPaymentRequestId: requestId,
+        testMode: FieldValue.delete(),
+        testPaymentRequestId: FieldValue.delete(),
         updatedAt: now
       });
       tx.update(requestRef, {
