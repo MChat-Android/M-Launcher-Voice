@@ -1105,6 +1105,7 @@ class FloatingVoiceService : Service() {
             recognizer.startListening(intent)
         } catch (error: Exception) {
             listening = false
+            restoreRecognitionStartBeep()
             showMessage("Mesin pengenal suara tidak dapat dimulai: ${error.localizedMessage ?: "periksa layanan Google Speech Services"}.")
             if (vipMode && awaitingWakeWord) resumeVipWakeWordListening(3000L)
         }
