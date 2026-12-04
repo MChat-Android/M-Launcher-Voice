@@ -610,15 +610,16 @@ class MainActivity : ComponentActivity() {
             .get(com.google.firebase.firestore.Source.SERVER)
             .addOnSuccessListener { snap ->
                 val status = snap.getString("membershipStatus") ?: "FREE"
+                val isTestEntitlement = snap.getBoolean("testMode") == true
                 val expiresAt = snap.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                 val now = System.currentTimeMillis()
-                if (status == "ACTIVE" && expiresAt > 0L && expiresAt <= now) {
+                if (!isTestEntitlement && status == "ACTIVE" && expiresAt > 0L && expiresAt <= now) {
                     vipExpiryLogoutInProgress = true
                     VipEntitlementCache.clear(this, uid)
                     signOutAccount()
                     return@addOnSuccessListener
                 }
-                val active = status == "ACTIVE" &&
+                val active = !isTestEntitlement && status == "ACTIVE" &&
                     (expiresAt == 0L || expiresAt > now)
                 VipEntitlementCache.save(this, uid, active, expiresAt, false)
                 vipMembershipPlan = if (active) snap.getString("membershipPlan").orEmpty() else ""
@@ -1341,6 +1342,7 @@ private fun MLauncherHome(
                     if (error == null && snapshot != null && !snapshot.metadata.isFromCache) {
                         val expiresAt = snapshot.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                         val active = snapshot.getString("membershipStatus") == "ACTIVE" &&
+                            snapshot.getBoolean("testMode") != true &&
                             (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                         if (active) {
                             VipEntitlementCache.save(notificationContext, uid, true, expiresAt, false)
@@ -2225,16 +2227,40 @@ private fun MLauncherHome(
                                                             val amount = req.getLong("amountIdr") ?: 0L
                                                             val days = when (plan) {
                                                                 "VIP+ Mingguan (7 hari)" -> if (amount == 15000L) 7 else 0
-                                                                "VIP+ Bulanan (30 hari)" -> if (amount == 50000L) 30 else 0
+                                                                "VIP+ Bulanan (30 hari)" -> if (amount == 29000L) 30 else 0
                                                                 "VIP+ Permanen" -> if (amount == 499000L) -1 else 0
                                                                 else -> 0
                                                             }
                                                             check(days != 0) { "Paket dan nominal tidak cocok." }
                                                             val memberRef = db.collection("vip_members").document(uid)
-                                                            check(tx.get(memberRef).exists()) { "Profil pelanggan belum ada." }
+                                                            val member = tx.get(memberRef)
+                                                            check(member.exists()) { "Profil pelanggan belum ada." }
                                                             val now = com.google.firebase.Timestamp.now()
-                                                            val expires = if (days < 0) null else com.google.firebase.Timestamp(java.util.Date(now.toDate().time + days.toLong() * 86400000L))
-                                                            tx.update(memberRef, mapOf("membershipStatus" to "ACTIVE", "membershipPlan" to plan, "startedAt" to now, "expiresAt" to expires, "verifiedPaymentRequestId" to id, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                                            val existingExpiry = member.getTimestamp("expiresAt")
+                                                            val existingIsPaidActive = member.getString("membershipStatus") == "ACTIVE" &&
+                                                                member.getBoolean("testMode") != true
+                                                            val existingIsPermanent = existingIsPaidActive && existingExpiry == null
+                                                            val expires = when {
+                                                                days < 0 || existingIsPermanent -> null
+                                                                else -> {
+                                                                    val baseMillis = if (existingIsPaidActive && existingExpiry != null &&
+                                                                        existingExpiry.toDate().time > now.toDate().time
+                                                                    ) existingExpiry.toDate().time else now.toDate().time
+                                                                    com.google.firebase.Timestamp(java.util.Date(baseMillis + days.toLong() * 86400000L))
+                                                                }
+                                                            }
+                                                            tx.update(memberRef, mapOf(
+                                                                "membershipStatus" to "ACTIVE",
+                                                                "membershipPlan" to if (existingIsPermanent) "VIP+ Permanen" else plan,
+                                                                "startedAt" to if (existingIsPaidActive && existingExpiry != null &&
+                                                                    existingExpiry.toDate().time > now.toDate().time
+                                                                ) member.getTimestamp("startedAt") ?: now else now,
+                                                                "expiresAt" to expires,
+                                                                "verifiedPaymentRequestId" to id,
+                                                                "testMode" to com.google.firebase.firestore.FieldValue.delete(),
+                                                                "testPaymentRequestId" to com.google.firebase.firestore.FieldValue.delete(),
+                                                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                            ))
                                                             tx.update(reqRef, mapOf("status" to "VERIFIED", "adminUid" to operator.uid, "reviewedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "adminNote" to "Pembayaran diverifikasi oleh admin."))
                                                             null
                                                         }.addOnSuccessListener { adminBusy = false; adminItems = adminItems.filterNot { it.first == id }; adminMessage = "VIP berhasil diaktifkan." }
@@ -2255,38 +2281,13 @@ private fun MLauncherHome(
                                                     }, enabled = !adminBusy, modifier = Modifier.weight(1f)) { Text(mAsistenUiText("TOLAK", isEnglish), fontSize = 9.sp) }
                                                 }
                                                 if (info.contains("Referensi: test", ignoreCase = true)) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            val operator = FirebaseAuth.getInstance().currentUser
-                                                            if (operator == null || adminBusy) { adminMessage = "Sesi admin tidak tersedia."; return@OutlinedButton }
-                                                            adminBusy = true
-                                                            val db = FirebaseFirestore.getInstance()
-                                                            val reqRef = db.collection("vip_payment_requests").document(id)
-                                                            db.runTransaction { tx ->
-                                                                val req = tx.get(reqRef)
-                                                                check(req.exists() && req.getString("status") == "PENDING_REVIEW") { "Permintaan uji sudah diproses." }
-                                                                check(req.getString("transferReference").orEmpty().trim().equals("test", ignoreCase = true)) { "Tombol simulasi hanya untuk referensi TEST." }
-                                                                val uid = req.getString("uid") ?: error("UID pelanggan tidak valid.")
-                                                                val plan = req.getString("plan") ?: error("Paket tidak valid.")
-                                                                val amount = req.getLong("amountIdr") ?: 0L
-                                                                check(plan == "VIP+ Mingguan (7 hari)" && amount == 15000L) { "Simulasi ini khusus paket Mingguan Rp15.000." }
-                                                                val memberRef = db.collection("vip_members").document(uid)
-                                                                check(tx.get(memberRef).exists()) { "Profil pelanggan belum ada." }
-                                                                val now = com.google.firebase.Timestamp.now()
-                                                                val expires = com.google.firebase.Timestamp(java.util.Date(now.toDate().time + 7L * 86400000L))
-                                                                tx.update(memberRef, mapOf("membershipStatus" to "ACTIVE", "membershipPlan" to "VIP+ Mingguan (7 hari)", "startedAt" to now, "expiresAt" to expires, "testMode" to true, "testPaymentRequestId" to id, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-                                                                null
-                                                            }.addOnSuccessListener {
-                                                                adminBusy = false
-                                                                adminMessage = "SIMULASI BERHASIL: akun VIP uji aktif 7 hari. Permintaan pembayaran tetap MENUNGGU VERIFIKASI."
-                                                            }.addOnFailureListener { e ->
-                                                                adminBusy = false
-                                                                adminMessage = "Simulasi gagal: ${e.localizedMessage}"
-                                                            }
-                                                        },
-                                                        enabled = !adminBusy,
-                                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                                                    ) { Text(mAsistenUiText("SIMULASI AKTIFKAN VIP 7 HARI (BUKAN PEMBAYARAN)", isEnglish), fontSize = 9.sp) }
+                                                    Text(
+                                                        "PERMINTAAN SIMULASI: tidak dapat mengaktifkan VIP. Gunakan transaksi asli yang sudah dibayar dan cocokkan mutasi bank sebelum verifikasi.",
+                                                        color = Color(0xFFFFC66D),
+                                                        fontSize = 9.sp,
+                                                        lineHeight = 13.sp,
+                                                        modifier = Modifier.padding(top = 6.dp)
+                                                    )
                                                 }
                                             }
                                         }
@@ -2444,8 +2445,8 @@ private fun MLauncherHome(
                         Spacer(Modifier.height(7.dp))
                         listOf(
                             Triple("VIP+ Mingguan (7 hari)", "Rp20.000", "Rp15.000"),
-                            Triple("VIP+ Bulanan (30 hari)", "Rp70.000", "Rp50.000"),
-                            Triple("VIP+ Permanen", "Rp699.000", "Rp499.000")
+                            Triple("VIP+ Bulanan (30 hari)", "Rp60.000", "Rp29.000"),
+                            Triple("VIP+ Permanen", "Rp720.000", "Rp499.000")
                         ).forEach { (plan, originalPrice, price) ->
                             Card(
                                 modifier = Modifier
@@ -2602,7 +2603,7 @@ private fun MLauncherHome(
                                 } else {
                                     val amount = when (selectedVipPlan) {
                                         "VIP+ Mingguan (7 hari)" -> 15000
-                                        "VIP+ Bulanan (30 hari)" -> 50000
+                                        "VIP+ Bulanan (30 hari)" -> 29000
                                         "VIP+ Permanen" -> 499000
                                         else -> 499000
                                     }
