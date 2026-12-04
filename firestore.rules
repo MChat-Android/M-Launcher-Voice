@@ -29,8 +29,8 @@ service cloud.firestore {
 
     function validVipPlan(plan, amount) {
       return (plan == 'VIP+ Mingguan (7 hari)' && amount == 15000)
-        || (plan == 'VIP+ Bulanan (30 hari)' && amount == 50000)
-        || (plan == 'VIP+ Permanen' && amount == 750000);
+        || (plan == 'VIP+ Bulanan (30 hari)' && amount == 29000)
+        || (plan == 'VIP+ Permanen' && amount == 499000);
     }
 
     match /vip_payment_requests/{requestId} {
@@ -107,16 +107,10 @@ service cloud.firestore {
         || (isAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'membershipStatus', 'membershipPlan', 'startedAt',
-            'expiresAt', 'verifiedPaymentRequestId', 'updatedAt',
-            'testMode', 'testPaymentRequestId'
+            'expiresAt', 'verifiedPaymentRequestId', 'updatedAt'
           ])
           && request.resource.data.membershipStatus in ['ACTIVE', 'FREE']
-          && request.resource.data.updatedAt == request.time
-          && (!('testMode' in request.resource.data)
-            || request.resource.data.testMode == true)
-          && (!('testPaymentRequestId' in request.resource.data)
-            || (request.resource.data.testPaymentRequestId is string
-              && request.resource.data.testPaymentRequestId.size() > 0)));
+          && request.resource.data.updatedAt == request.time);
 
       allow delete: if false;
     }
