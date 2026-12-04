@@ -411,6 +411,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         permissionRefresh++
+        if (isAuthenticated) showPermissionCenter = shouldShowPermissionCenter()
         MAsistenInAppUpdater.resumeCompletedDownload(this)
         MAsistenInAppUpdater.installPending(this, requestPermission = false)
         vipExpiryHandler.removeCallbacks(vipExpiryCheck)
@@ -424,7 +425,7 @@ class MainActivity : ComponentActivity() {
 
     private var message by mutableStateOf("Silakan masuk untuk melanjutkan.")
     private var isAuthenticated by mutableStateOf(false)
-    private var showPermissionCenter by mutableStateOf(true)
+    private var showPermissionCenter by mutableStateOf(false)
     private var permissionRefresh by mutableStateOf(0)
     private var isGoogleSignInLoading by mutableStateOf(false)
     private var googleAccountName by mutableStateOf("")
@@ -459,7 +460,7 @@ class MainActivity : ComponentActivity() {
                                 message = "Login Google gagal membaca akun."
                             } else {
                                 isAuthenticated = true
-                                showPermissionCenter = true
+                                showPermissionCenter = shouldShowPermissionCenter()
                                 isGoogleSignInLoading = false
                                 refreshAdminClaim(user)
                                 googleAccountName = user.displayName ?: account.displayName ?: "Pengguna M Asisten"
@@ -629,6 +630,23 @@ class MainActivity : ComponentActivity() {
             }
     }
 
+    private fun shouldShowPermissionCenter(): Boolean {
+        val prefs = getSharedPreferences("m_asisten_permission_state", MODE_PRIVATE)
+        val firstReview = !prefs.getBoolean("initial_review_completed", false)
+        val runtimePermissions = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA,
+            Manifest.permission.READ_CONTACTS
+        )
+        if (Build.VERSION.SDK_INT >= 33) runtimePermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        val runtimeMissing = runtimePermissions.any {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        val overlayMissing = !Settings.canDrawOverlays(this)
+        val settingsMissing = Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(this)
+        return firstReview || runtimeMissing || overlayMissing || settingsMissing
+    }
+
     private val onboardingPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             permissionRefresh++
@@ -699,7 +717,7 @@ class MainActivity : ComponentActivity() {
 
         FirebaseAuth.getInstance().currentUser?.let { user ->
             isAuthenticated = true
-            showPermissionCenter = true
+            showPermissionCenter = shouldShowPermissionCenter()
             googleAccountName = user.displayName ?: "Pengguna M Asisten"
             googleAccountEmail = user.email.orEmpty()
             refreshAdminClaim(user)
@@ -738,7 +756,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text("PUSAT PERIZINAN", color = Cyan, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Pemeriksaan izin #$permissionSnapshot", color = Muted, fontSize = 9.sp)
                             Text("Halo, $googleAccountName. Periksa izin M Asisten setelah login. Izin yang belum diberikan dapat diaktifkan satu per satu.", color = Color.White, fontSize = 13.sp)
                             permissionRows.forEach { item ->
                                 Card(
@@ -800,11 +817,15 @@ class MainActivity : ComponentActivity() {
                                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
                             ) { Text("AKTIFKAN IZIN YANG BELUM DIBERIKAN", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             OutlinedButton(
-                                onClick = { showPermissionCenter = false },
+                                onClick = {
+                                    getSharedPreferences("m_asisten_permission_state", MODE_PRIVATE)
+                                        .edit().putBoolean("initial_review_completed", true).apply()
+                                    showPermissionCenter = false
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
                             ) { Text("LANJUT KE M ASISTEN") }
-                            Text("Izin khusus dibuka melalui Pengaturan Android. Izin yang ditolak tetap dapat diaktifkan kembali dari halaman ini saat login berikutnya.", color = Muted, fontSize = 10.sp)
+                            Text("Pusat perizinan tampil saat pertama kali digunakan. Jika izin ditolak atau dicabut, halaman ini akan muncul kembali saat M Asisten dibuka.", color = Muted, fontSize = 10.sp)
                         }
                     } else {
                         MLauncherHome(
