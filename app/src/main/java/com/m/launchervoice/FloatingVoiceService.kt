@@ -76,6 +76,8 @@ class FloatingVoiceService : Service() {
     private val vipIdleTimeoutMs = 10 * 60 * 1000L
     private var audioDeviceCallback: AudioDeviceCallback? = null
     private var audioRouteRestartRunnable: Runnable? = null
+    private var recognitionBeepRestoreRunnable: Runnable? = null
+    private var systemVolumeBeforeRecognition: Int? = null
 
     private lateinit var layoutParams: WindowManager.LayoutParams
 
@@ -379,6 +381,7 @@ class FloatingVoiceService : Service() {
         textToSpeech = null
         textToSpeechReady = false
         vipGreetingPending = false
+        restoreRecognitionStartBeep()
         handler.removeCallbacksAndMessages(null)
 
         try {
@@ -887,6 +890,49 @@ class FloatingVoiceService : Service() {
         }, delayMs)
     }
 
+    // SpeechRecognizer Android/Google dapat memutar bunyi sistem singkat saat mikrofon dibuka.
+    // Redam STREAM_SYSTEM hanya sesaat, lalu pulihkan volume sebelumnya tanpa mengubah pengaturan permanen.
+    private fun suppressRecognitionStartBeep() {
+        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        try {
+            if (recognitionBeepRestoreRunnable == null) {
+                systemVolumeBeforeRecognition = audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM)
+            }
+            audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0)
+            recognitionBeepRestoreRunnable?.let { handler.removeCallbacks(it) }
+            val restore = Runnable {
+                val previous = systemVolumeBeforeRecognition
+                if (previous != null && audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
+                    try {
+                        audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, previous, 0)
+                    } catch (_: Exception) {}
+                }
+                systemVolumeBeforeRecognition = null
+                recognitionBeepRestoreRunnable = null
+            }
+            recognitionBeepRestoreRunnable = restore
+            handler.postDelayed(restore, 350L)
+        } catch (_: Exception) {
+            systemVolumeBeforeRecognition = null
+            recognitionBeepRestoreRunnable = null
+        }
+    }
+
+    private fun restoreRecognitionStartBeep() {
+        recognitionBeepRestoreRunnable?.let { handler.removeCallbacks(it) }
+        recognitionBeepRestoreRunnable = null
+        val previous = systemVolumeBeforeRecognition
+        systemVolumeBeforeRecognition = null
+        if (previous != null) {
+            try {
+                val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                if (audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, previous, 0)
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     private fun startVoiceRecognition() {
         if (listening || !serviceInitialized) return
         if (vipMode && vipStandbyExpired) return
@@ -1052,6 +1098,7 @@ class FloatingVoiceService : Service() {
             }
 
             listening = true
+            suppressRecognitionStartBeep()
             recognizer.startListening(intent)
         } catch (error: Exception) {
             listening = false
