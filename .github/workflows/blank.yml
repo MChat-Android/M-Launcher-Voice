@@ -217,7 +217,7 @@ jobs:
   publish-release:
     needs: build
     # Keep the in-app updater supplied from the latest successful main build.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       VERSION_CODE: ${{ needs.build.outputs.version_code }}
