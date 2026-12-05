@@ -41,6 +41,7 @@ service cloud.firestore {
           'payerName', 'transferReference', 'status', 'createdAt'
         ])
         && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/vip_payment_pending/$(request.auth.uid)).data.requestId == requestId
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 128
@@ -72,6 +73,24 @@ service cloud.firestore {
           || (request.resource.data.adminNote is string
             && request.resource.data.adminNote.size() <= 500));
       allow delete: if false;
+    }
+
+    // One pending payment request per account. The client creates this lock
+    // atomically with its payment request; only an admin can release it.
+    match /vip_payment_pending/{userId} {
+      allow read: if signedInAs(userId) || isAdmin();
+      allow create: if verifiedOwner(userId)
+        && !exists(/databases/$(database)/documents/vip_payment_pending/$(userId))
+        && request.resource.data.keys().hasOnly(['uid', 'requestId', 'createdAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.requestId is string
+        && request.resource.data.requestId.size() >= 10
+        && request.resource.data.requestId.size() <= 128
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/vip_payment_requests/$(request.resource.data.requestId)).data.uid == userId
+        && getAfter(/databases/$(database)/documents/vip_payment_requests/$(request.resource.data.requestId)).data.status == 'PENDING_REVIEW';
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     match /vip_members/{userId} {
