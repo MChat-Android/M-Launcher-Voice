@@ -107,6 +107,9 @@ async function main() {
       const payment = requestSnap.data();
       if (payment.status !== "PENDING_REVIEW") throw new Error("Request is not pending review.");
       const memberRef = db.collection("vip_members").doc(payment.uid);
+      const paymentUid = String(payment.uid || "").trim();
+      if (!paymentUid) throw new Error("Payment request has no valid user UID.");
+      const pendingRef = db.collection("vip_payment_pending").doc(paymentUid);
       if (command === "reject") {
         tx.update(requestRef, {
           status: "REJECTED",
@@ -114,7 +117,12 @@ async function main() {
           reviewedAt: FieldValue.serverTimestamp(),
           adminNote: note || "Pembayaran belum dapat diverifikasi."
         });
+        tx.delete(pendingRef);
         return;
+      }
+      const transferReference = String(payment.transferReference || "").trim();
+      if (/(^|[-_\\s])TEST($|[-_\\s])/i.test(transferReference)) {
+        throw new Error("Test transfer references cannot be verified as real payments.");
       }
       const plan = PLANS[payment.plan];
       if (!plan || payment.amountIdr !== plan.amount) throw new Error("Plan/amount mismatch; refusing activation.");
@@ -144,6 +152,7 @@ async function main() {
         testPaymentRequestId: FieldValue.delete(),
         updatedAt: now
       });
+      tx.delete(pendingRef);
       tx.update(requestRef, {
         status: "VERIFIED",
         adminUid: operatorUid,
