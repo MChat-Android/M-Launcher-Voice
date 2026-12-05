@@ -1572,16 +1572,8 @@ private fun MLauncherHome(
                     val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
                     "$email • ACTIVE • $plan • Berakhir: $expiry"
                 }
-                val verifiedActiveDocuments = validActiveDocuments.filter {
-                    !it.getString("verifiedPaymentRequestId").isNullOrBlank()
-                }
-                adminVerifiedVipRows = verifiedActiveDocuments.map { document ->
-                    val email = document.getString("email").orEmpty().ifBlank { document.id }
-                    val plan = document.getString("membershipPlan") ?: "VIP"
-                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
-                    "$email • TERVERIFIKASI • $plan • Berakhir: $expiry"
-                }
-                adminVerifiedCount = verifiedActiveDocuments.size
+                // Daftar TERVERIFIKASI dan jumlah cocok diperbarui oleh
+                // listener pembayaran VERIFIED agar UID dan ID permintaan selalu dicocokkan.
                 val activeUids = validActiveDocuments.map { it.id }.toSet()
                 val standardDocuments = snapshot.documents.filter { it.id !in activeUids }
                 adminStandardCount = standardDocuments.size
@@ -2291,14 +2283,14 @@ private fun MLauncherHome(
                             Card(
                                 Modifier.weight(1f),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (adminIntegrityStatus == "AMAN") Color(0xFF193A2C) else Color(0xFF4A1F24)
+                                    containerColor = if (adminIntegrityStatus == "AMAN") Color(0xFF176B36) else Color(0xFF9E1B32)
                                 )
                             ) {
                                 Column(Modifier.padding(10.dp)) {
                                     Text("STATUS SISTEM", color = Muted, fontSize = 9.sp)
                                     Text(
                                         adminIntegrityStatus,
-                                        color = if (adminIntegrityStatus == "AMAN") Color(0xFF7BE0A3) else Color(0xFFFF8585),
+                                        color = Color.White,
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Black
                                     )
@@ -2333,7 +2325,13 @@ private fun MLauncherHome(
                                         if (activeRows.isEmpty()) Text("Belum ada akun VIP aktif yang dimuat.", color = Muted, fontSize = 11.sp)
                                         else activeRows.forEach { item ->
                                             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                                Text(
+                                                    item,
+                                                    modifier = Modifier.padding(10.dp),
+                                                    color = if (adminActiveMismatchNames.contains(item.substringBefore(" • "))) Color(0xFFFF6666) else Color.White,
+                                                    fontSize = 10.sp,
+                                                    lineHeight = 15.sp
+                                                )
                                             }
                                         }
                                     }
@@ -2351,7 +2349,13 @@ private fun MLauncherHome(
                                         if (adminVerifiedVipRows.isEmpty()) Text("Belum ada akun VIP berbayar yang lolos verifikasi dan masih aktif.", color = Muted, fontSize = 11.sp)
                                         else adminVerifiedVipRows.forEach { item ->
                                             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                                Text(
+                                                    item,
+                                                    modifier = Modifier.padding(10.dp),
+                                                    color = if (adminVerifiedMismatchNames.contains(item.substringBefore(" • "))) Color(0xFFFF6666) else Color.White,
+                                                    fontSize = 10.sp,
+                                                    lineHeight = 15.sp
+                                                )
                                             }
                                         }
                                     }
