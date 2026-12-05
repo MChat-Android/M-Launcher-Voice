@@ -1762,11 +1762,11 @@ private fun MLauncherHome(
                     Text(updateStatus, color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(7.dp))
             var showVipApps by remember { mutableStateOf(false) }
             var showPrivacyPolicy by remember { mutableStateOf(false) }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(10.dp))
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { showStandardApps = !showStandardApps },
                 shape = RoundedCornerShape(22.dp),
@@ -1781,7 +1781,7 @@ private fun MLauncherHome(
                 border = if (isVipPlus) androidx.compose.foundation.BorderStroke(1.dp, premiumBorder)
                     else androidx.compose.foundation.BorderStroke(1.dp, Cyan)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(mAsistenUiText("PAKET APLIKASI STANDAR", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default)
                         Spacer(Modifier.weight(1f))
@@ -1813,7 +1813,7 @@ private fun MLauncherHome(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(7.dp))
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { showVipApps = !showVipApps },
                 shape = RoundedCornerShape(22.dp),
@@ -1830,7 +1830,7 @@ private fun MLauncherHome(
                     if (isVipPlus) premiumBorder else Cyan
                 )
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(mAsistenUiText("PAKET APLIKASI VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, style = if (isVipPlus) vipTitleStyle else androidx.compose.ui.text.TextStyle.Default)
                         Spacer(Modifier.weight(1f))
@@ -1850,7 +1850,7 @@ private fun MLauncherHome(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(7.dp))
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1868,7 +1868,7 @@ private fun MLauncherHome(
                     if (isVipPlus) premiumBorder else Cyan
                 )
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             mAsistenUiText("KEBIJAKAN & PRIVASI", isEnglish),
