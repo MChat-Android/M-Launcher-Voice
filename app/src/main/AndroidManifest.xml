@@ -87,6 +87,9 @@
             android:value="ca-app-pub-3940256099942544~3347511713"/>
 
         <activity
+            android:name=".MessagingContactActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".WhatsAppContactActivity"
             android:exported="false"
             android:excludeFromRecents="true"
