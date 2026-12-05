@@ -1,0 +1,77 @@
+name: Process VIP icon transparency
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/vip-transparency-once.yml"
+permissions:
+  contents: write
+jobs:
+  remove-background:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Remove edge-connected background from both VIP PNGs
+        run: |
+          python -m pip install pillow
+          python - <<'PY'
+          from PIL import Image
+          from collections import deque
+          from pathlib import Path
+          import math
+          paths = [
+              Path("app/src/main/res/drawable-nodpi/vip_aktifkan_widget.png"),
+              Path("app/src/main/res/drawable-nodpi/vip_paket.png"),
+          ]
+          for path in paths:
+              im = Image.open(path).convert("RGBA")
+              w, h = im.size
+              px = im.load()
+              corners = [px[0,0][:3], px[w-1,0][:3], px[0,h-1][:3], px[w-1,h-1][:3]]
+              seed = tuple(round(sum(c[i] for c in corners)/4) for i in range(3))
+              seen = bytearray(w*h)
+              q = deque()
+              def dist(rgb):
+                  return math.sqrt(sum((rgb[i]-seed[i])**2 for i in range(3)))
+              def add(x,y):
+                  idx=y*w+x
+                  if seen[idx]: return
+                  seen[idx]=1
+                  d=dist(px[x,y][:3])
+                  if d <= 105:
+                      q.append((x,y,d))
+              for x in range(w):
+                  add(x,0); add(x,h-1)
+              for y in range(h):
+                  add(0,y); add(w-1,y)
+              while q:
+                  x,y,d=q.popleft()
+                  a=max(0,min(255,round((d-18)*255/75)))
+                  r,g,b,_=px[x,y]
+                  px[x,y]=(r,g,b,a)
+                  if x: add(x-1,y)
+                  if x+1<w: add(x+1,y)
+                  if y: add(x,y-1)
+                  if y+1<h: add(x,y+1)
+              if im.size != (720,180):
+                  raise SystemExit(f"Unexpected dimensions for {path}: {im.size}")
+              im.save(path, format="PNG", optimize=True)
+              check=Image.open(path)
+              if check.mode != "RGBA" or check.size != (720,180):
+                  raise SystemExit(f"Transparency validation failed: {path}")
+              alpha=check.getchannel("A")
+              if alpha.getextrema()[0] != 0:
+                  raise SystemExit(f"No transparent pixels found: {path}")
+              print(f"{path}: {check.size}, RGBA, transparent pixels verified")
+          PY
+      - name: Commit processed images and remove one-time workflow
+        run: |
+          rm -f .github/workflows/vip-transparency-once.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/res/drawable-nodpi/vip_aktifkan_widget.png app/src/main/res/drawable-nodpi/vip_paket.png .github/workflows/vip-transparency-once.yml
+          git commit -m "Make VIP button PNG backgrounds transparent"
+          git push
