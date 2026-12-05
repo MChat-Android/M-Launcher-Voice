@@ -1383,7 +1383,7 @@ private fun MLauncherHome(
             val db = FirebaseFirestore.getInstance()
             var firstMemberSnapshot = true
             var firstPaymentSnapshot = true
-            var latestMemberDocuments: List<com.google.firebase.firestore.QueryDocumentSnapshot>? = null
+            var latestMemberDocuments: List<com.google.firebase.firestore.DocumentSnapshot>? = null
             var latestVerifiedPaymentOwners: Map<String, String>? = null
             fun updateIntegrityStatus() {
                 val members = latestMemberDocuments
@@ -1406,9 +1406,13 @@ private fun MLauncherHome(
                     val requestId = member.getString("verifiedPaymentRequestId").orEmpty()
                     verifiedPayments[requestId] == member.id
                 }
+                // Dua akun VIP manual admin dikecualikan dari verifikasi pembayaran.
+                // Semua VIP aktif lainnya wajib memiliki ID pembayaran VERIFIED yang
+                // UID-nya sama dengan UID dokumen anggota.
+                val expectedVerifiedCount = activeForAudit.size - 2
                 adminIntegrityStatus = if (
-                    activeForAudit.size <= members.size &&
-                    verifiedForAudit.size <= activeForAudit.size &&
+                    expectedVerifiedCount >= 0 &&
+                    verifiedForAudit.size == expectedVerifiedCount &&
                     allVerificationLinksMatch
                 ) "AMAN" else "BAHAYA"
             }
