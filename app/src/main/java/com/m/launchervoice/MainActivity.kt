@@ -2209,7 +2209,7 @@ private fun MLauncherHome(
                                                             val uid = req.getString("uid") ?: error("UID pelanggan tidak valid.")
                                                             val plan = req.getString("plan") ?: error("Paket tidak valid.")
                                                             val transferReference = req.getString("transferReference").orEmpty().trim()
-                                                            check(!transferReference.equals("test", ignoreCase = true)) { "Referensi TEST tidak boleh diverifikasi sebagai pembayaran asli." }
+                                                            check(!Regex("(^|[-_\\s])TEST($|[-_\\s])", RegexOption.IGNORE_CASE).containsMatchIn(transferReference)) { "Referensi TEST tidak boleh diverifikasi sebagai pembayaran asli." }
                                                             val amount = req.getLong("amountIdr") ?: 0L
                                                             val days = when (plan) {
                                                                 "VIP+ Permanen" -> if (amount == 75000L) -1 else 0
@@ -2245,6 +2245,7 @@ private fun MLauncherHome(
                                                                 "testPaymentRequestId" to com.google.firebase.firestore.FieldValue.delete(),
                                                                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                                                             ))
+                                                            tx.delete(db.collection("vip_payment_pending").document(uid))
                                                             tx.update(reqRef, mapOf("status" to "VERIFIED", "adminUid" to operator.uid, "reviewedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "adminNote" to "Pembayaran diverifikasi oleh admin."))
                                                             null
                                                         }.addOnSuccessListener { adminBusy = false; adminItems = adminItems.filterNot { it.first == id }; adminMessage = "VIP berhasil diaktifkan." }
@@ -2258,6 +2259,8 @@ private fun MLauncherHome(
                                                         FirebaseFirestore.getInstance().runTransaction { tx ->
                                                             val req = tx.get(ref)
                                                             check(req.exists() && req.getString("status") == "PENDING_REVIEW") { "Permintaan sudah diproses." }
+                                                            val paymentUid = req.getString("uid") ?: error("UID pelanggan tidak valid.")
+                                                            tx.delete(db.collection("vip_payment_pending").document(paymentUid))
                                                             tx.update(ref, mapOf("status" to "REJECTED", "adminUid" to operator.uid, "reviewedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "adminNote" to "Pembayaran ditolak oleh admin."))
                                                             null
                                                         }.addOnSuccessListener { adminBusy = false; adminItems = adminItems.filterNot { it.first == id }; adminMessage = "Permintaan ditolak." }
@@ -2635,9 +2638,17 @@ private fun MLauncherHome(
                                         "status" to "PENDING_REVIEW",
                                         "createdAt" to FieldValue.serverTimestamp()
                                     )
-                                    FirebaseFirestore.getInstance()
-                                        .collection("vip_payment_requests")
-                                        .add(request)
+                                    val db = FirebaseFirestore.getInstance()
+                                    val requestRef = db.collection("vip_payment_requests").document()
+                                    val pendingRef = db.collection("vip_payment_pending").document(user.uid)
+                                    val batch = db.batch()
+                                    batch.set(requestRef, request)
+                                    batch.set(pendingRef, mapOf(
+                                        "uid" to user.uid,
+                                        "requestId" to requestRef.id,
+                                        "createdAt" to FieldValue.serverTimestamp()
+                                    ))
+                                    batch.commit()
                                         .addOnSuccessListener {
                                             paymentSubmitting = false
                                             paymentSubmitMessage = "Konfirmasi berhasil dikirim. Status: MENUNGGU VERIFIKASI ADMIN. VIP belum aktif."
