@@ -67,6 +67,7 @@ class FloatingVoiceService : Service() {
     private var pendingSpeechResponse: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
+    private var lastStandardTapAt = 0L
     private var awaitingWakeWord = true
     private var vipWakeLock: android.os.PowerManager.WakeLock? = null
     private var callAudioMonitorRunnable: Runnable? = null
@@ -786,14 +787,20 @@ class FloatingVoiceService : Service() {
     }
 
     private fun beginManualListening() {
-        // Setiap ketukan Standard memulai sesi mikrofon yang bersih.
-        // Ini memulihkan recognizer yang mungkin masih sibuk setelah timeout/error.
-        try { speechRecognizer?.cancel() } catch (_: Exception) {}
-        try { speechRecognizer?.destroy() } catch (_: Exception) {}
-        speechRecognizer = null
-        listening = false
+        // Satu ketukan hanya boleh membuka satu sesi Standard.
+        // Abaikan ketukan berulang saat sesi sedang berjalan atau ketukan ganda
+        // yang masuk sangat berdekatan ketika animasi/overlay masih merespons.
+        if (listening) return
+
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastStandardTapAt < 650L) return
+        lastStandardTapAt = now
+
         awaitingWakeWord = false
         textToSpeech?.stop()
+
+        // startVoiceRecognition() sendiri membersihkan recognizer lama sebelum
+        // membuat sesi baru. Jangan reset listening atau menghancurkannya dua kali.
         startVoiceRecognition()
     }
 
