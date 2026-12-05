@@ -1558,6 +1558,23 @@ class FloatingVoiceService : Service() {
             .replace(Regex("\\b(terangin|cerahkan)\\b"), "terang")
             .replace(Regex("\\b(gelapin|redupkan)\\b"), "redup")
 
+        // Perintah chat aplikasi lain: akses dibatasi VIP melalui launchVipApp().
+        val otherMessagingCommand = Regex(
+            "^(?:(?:buka|bukakan|jalankan)\\s+)?(?:aplikasi\\s+)?(telegram|messenger|facebook messenger|signal|line|viber)(?:\\s*(?:chat|percakapan|pesan))?\\s*(?:(?:dengan|ke|kontak)\\s*)?(.+)$"
+        ).matchEntire(text)
+        if (otherMessagingCommand != null) {
+            val appName = otherMessagingCommand.groupValues[1].trim()
+            val contactName = otherMessagingCommand.groupValues[2].trim()
+            if (contactName.isNotBlank()) {
+                val contactIntent = Intent(this, MessagingContactActivity::class.java).apply {
+                    putExtra(MessagingContactActivity.EXTRA_CONTACT_NAME, contactName)
+                    putExtra(MessagingContactActivity.EXTRA_APP_NAME, appName)
+                }
+                launchVipApp(contactIntent)
+                return
+            }
+        }
+
         // Tangani WhatsApp sebelum pencarian aplikasi umum.
         // Toleransi variasi ucapan: "buka wa Haryanto", "buka whatsapp Haryanto",
         // "buka WA dengan Haryanto", serta hasil ASR yang merapatkan kata.
