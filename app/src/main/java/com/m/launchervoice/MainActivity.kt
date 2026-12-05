@@ -613,15 +613,18 @@ class MainActivity : ComponentActivity() {
                 val isTestEntitlement = snap.getBoolean("testMode") == true
                 val expiresAt = snap.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                 val now = System.currentTimeMillis()
-                if (!isTestEntitlement && status == "ACTIVE" && expiresAt > 0L && expiresAt <= now) {
-                    vipExpiryLogoutInProgress = true
-                    VipEntitlementCache.clear(this, uid)
-                    signOutAccount()
-                    return@addOnSuccessListener
-                }
+                // VIP yang sudah kedaluwarsa tidak boleh mengeluarkan pengguna
+                // setiap kali login. Logout otomatis ditangani oleh pemeriksaan masa
+                // berlaku saat sesi VIP masih berjalan; login berikutnya menjadi Standar.
+                val expired = !isTestEntitlement && status == "ACTIVE" &&
+                    expiresAt > 0L && expiresAt <= now
                 val active = !isTestEntitlement && status == "ACTIVE" &&
                     (expiresAt == 0L || expiresAt > now)
-                VipEntitlementCache.save(this, uid, active, expiresAt, false)
+                if (expired || !active) {
+                    VipEntitlementCache.clear(this, uid)
+                } else {
+                    VipEntitlementCache.save(this, uid, true, expiresAt, false)
+                }
                 vipMembershipPlan = if (active) snap.getString("membershipPlan").orEmpty() else ""
                 vipMembershipStatus = if (active) "VIP+ AKTIF" else "PAKET STANDAR"
             }
