@@ -1558,6 +1558,58 @@ class FloatingVoiceService : Service() {
             .replace(Regex("\\b(terangin|cerahkan)\\b"), "terang")
             .replace(Regex("\\b(gelapin|redupkan)\\b"), "redup")
 
+        // Alur navigasi resmi Google Maps: tujuan ditetapkan dahulu, lalu pengguna memilih moda.
+        val navigationPrefs = getSharedPreferences("m_google_maps_navigation", MODE_PRIVATE)
+        val pendingNavigationDestination = navigationPrefs.getString("pending_destination", null)
+        if (!pendingNavigationDestination.isNullOrBlank()) {
+            val vehicleMode = when {
+                text in setOf("mobil", "pakai mobil", "dengan mobil", "kendaraan mobil") -> "driving"
+                text in setOf("motor", "sepeda motor", "pakai motor", "dengan motor") -> "two-wheeler"
+                text in setOf("jalan kaki", "jalan", "berjalan kaki", "jalan aja") -> "walking"
+                text in setOf("sepeda", "pakai sepeda", "dengan sepeda") -> "bicycling"
+                text in setOf("batal", "batalkan", "tidak jadi") -> "cancel"
+                else -> null
+            }
+            if (vehicleMode == "cancel") {
+                navigationPrefs.edit().remove("pending_destination").apply()
+                showMessage("Navigasi dibatalkan.")
+                return
+            }
+            if (vehicleMode == null) {
+                showMessage("Silakan jawab kendaraan yang digunakan: mobil, sepeda motor, jalan kaki, atau sepeda. Ucapkan batal jika ingin membatalkan.")
+                return
+            }
+            navigationPrefs.edit().remove("pending_destination").apply()
+            val directionsUri = Uri.parse(
+                "https://www.google.com/maps/dir/?api=1&destination=${Uri.encode(pendingNavigationDestination)}&travelmode=$vehicleMode"
+            )
+            val directionsIntent = Intent(Intent.ACTION_VIEW, directionsUri).apply {
+                setPackage("com.google.android.apps.maps")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                if (directionsIntent.resolveActivity(packageManager) == null) {
+                    showMessage("Aplikasi Google Maps tidak ditemukan. Navigasi tidak dialihkan ke aplikasi peta lain.")
+                } else {
+                    startActivity(directionsIntent)
+                    showMessage("Membuka rute Google Maps menuju $pendingNavigationDestination. Ikuti informasi jarak, waktu, dan petunjuk perjalanan yang ditampilkan Google Maps.")
+                }
+            } catch (_: Exception) {
+                showMessage("Google Maps tidak dapat dibuka. Tidak ada layanan peta lain yang digunakan.")
+            }
+            return
+        }
+
+        // Perintah navigasi tujuan tertentu. Google Maps menjadi satu-satunya penyedia rute.
+        val navigationDestination = Regex(
+            "^(?:navigasi ke|rute ke|arah ke|antar saya ke|tunjukkan rute ke|buka rute ke)\\s+(.+)$"
+        ).matchEntire(text)?.groupValues?.get(1)?.trim()
+        if (!navigationDestination.isNullOrBlank()) {
+            navigationPrefs.edit().putString("pending_destination", navigationDestination).apply()
+            showMessage("Tujuan $navigationDestination. Anda menggunakan kendaraan apa: mobil, sepeda motor, jalan kaki, atau sepeda?")
+            return
+        }
+
         // Perintah chat aplikasi lain: akses dibatasi VIP melalui launchVipApp().
         val otherMessagingCommand = Regex(
             "^(?:(?:buka|bukakan|jalankan)\\s+)?(?:aplikasi\\s+)?(telegram|messenger|facebook messenger|signal|line|viber)(?:\\s*(?:chat|percakapan|pesan))?\\s*(?:(?:dengan|ke|kontak)\\s*)?(.+)$"
@@ -3326,21 +3378,19 @@ class FloatingVoiceService : Service() {
                 val mapsSearchIntent = Intent(
                     Intent.ACTION_VIEW,
                     Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ).apply {
+                    setPackage("com.google.android.apps.maps")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 try {
-                    startActivity(mapsSearchIntent)
-                    showMessage("Mencari $nearbyQuery di sekitar lokasi Anda melalui Google Maps.")
-                } catch (_: Exception) {
-                    val geoIntent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("geo:0,0?q=$query")
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
-                        startActivity(geoIntent)
-                        showMessage("Membuka pencarian $nearbyQuery di aplikasi peta.")
-                    } catch (_: Exception) {
-                        showMessage("Aplikasi peta tidak dapat dibuka. Pastikan Google Maps tersedia.")
+                    if (mapsSearchIntent.resolveActivity(packageManager) == null) {
+                        showMessage("Aplikasi Google Maps tidak ditemukan. Pencarian tidak dialihkan ke aplikasi peta lain.")
+                    } else {
+                        startActivity(mapsSearchIntent)
+                        showMessage("Mencari $nearbyQuery melalui Google Maps.")
                     }
+                } catch (_: Exception) {
+                    showMessage("Google Maps tidak dapat dibuka. Tidak ada layanan peta lain yang digunakan.")
                 }
                 return
             }
@@ -3355,10 +3405,28 @@ class FloatingVoiceService : Service() {
                 Regex("^(?:peta|maps|google maps?|navigasi|arah|rute|cari lokasi)(?:\\s+(?:ke|menuju|to))?\\s*"),
                 ""
             ).trim()
-            val mapQuery = if (destination.isBlank()) "" else Uri.encode(destination)
-            launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$mapQuery")))
             if (destination.isNotBlank()) {
-                showMessage("Membuka pencarian peta untuk $destination.")
+                val mapsIntent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(destination)}")
+                ).apply {
+                    setPackage("com.google.android.apps.maps")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    if (mapsIntent.resolveActivity(packageManager) == null) {
+                        showMessage("Aplikasi Google Maps tidak ditemukan. Tidak ada aplikasi peta lain yang digunakan.")
+                    } else {
+                        startActivity(mapsIntent)
+                        showMessage("Membuka pencarian $destination melalui Google Maps.")
+                    }
+                } catch (_: Exception) {
+                    showMessage("Google Maps tidak dapat dibuka.")
+                }
+            } else {
+                val mapsLaunchIntent = packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
+                if (mapsLaunchIntent != null) startActivity(mapsLaunchIntent)
+                else showMessage("Aplikasi Google Maps tidak ditemukan.")
             }
             return
         }
