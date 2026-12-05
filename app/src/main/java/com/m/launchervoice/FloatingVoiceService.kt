@@ -62,8 +62,6 @@ class FloatingVoiceService : Service() {
     private var textToSpeech: TextToSpeech? = null
     private var textToSpeechReady = false
     private var vipGreetingPending = false
-    // Aktif setelah Hallo M dikenali; selama sesi ini perintah berikutnya tidak perlu wake word lagi.
-    private var vipCommandSessionActive = false
     private var pendingSpeechResponse: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
@@ -166,7 +164,6 @@ class FloatingVoiceService : Service() {
             listening = false
             awaitingWakeWord = true
             vipStandbyExpired = true
-            vipCommandSessionActive = false
             releaseVipWakeLock()
             showMessage(
                 "Mode siaga VIP berhenti otomatis setelah 10 menit tanpa perintah. Ketuk widget untuk mengaktifkan kembali.",
@@ -195,7 +192,6 @@ class FloatingVoiceService : Service() {
                     listening = false
                     awaitingWakeWord = true
                     vipGreetingPending = false
-                    vipCommandSessionActive = false
                     try { textToSpeech?.stop() } catch (_: Exception) {}
                     showMessage("Siaga suara dijeda selama panggilan.", speak = false)
                 } else if (!callActive && callAudioSuspended) {
@@ -772,7 +768,6 @@ class FloatingVoiceService : Service() {
         speechRecognizer = null
         listening = false
         awaitingWakeWord = false
-        vipCommandSessionActive = false
         vipGreetingPending = false
         textToSpeech?.stop()
 
