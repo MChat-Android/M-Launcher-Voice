@@ -65,7 +65,7 @@ try {
       lastLoginAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
       membershipStatus: "ACTIVE",
-      membershipPlan: "VIP+ Bulanan (30 hari)",
+      membershipPlan: "VIP+ Permanen",
       startedAt: Timestamp.now(),
       expiresAt: Timestamp.fromMillis(Date.now() + 86400000)
     });
@@ -135,8 +135,8 @@ try {
     uid: "alice",
     email: "alice@example.com",
     displayName: "Alice",
-    plan: "VIP+ Mingguan (7 hari)",
-    amountIdr: 15000,
+    plan: "VIP+ Permanen",
+    amountIdr: 75000,
     paymentMethod: "SEABANK_TRANSFER",
     bankName: "SeaBank",
     accountNumber: "901023118338",
@@ -182,12 +182,12 @@ try {
   }));
 
   const permanentRequestRef = doc(collection(alice, "vip_payment_requests"));
-  await allow("pengguna dapat mengajukan VIP+ Permanen Rp499.000", setDoc(permanentRequestRef, {
+  await allow("pengguna dapat mengajukan VIP Permanen Rp75.000", setDoc(permanentRequestRef, {
     uid: "alice",
     email: "alice@example.com",
     displayName: "Alice",
     plan: "VIP+ Permanen",
-    amountIdr: 499000,
+    amountIdr: 75000,
     paymentMethod: "SEABANK_TRANSFER",
     bankName: "SeaBank",
     accountNumber: "901023118338",
@@ -198,13 +198,13 @@ try {
     status: "PENDING_REVIEW",
     createdAt: serverTimestamp()
   }));
-  await deny("paket permanen dengan nominal lama Rp750.000 ditolak", setDoc(
+  await deny("paket permanen dengan nominal lama Rp499.000 ditolak", setDoc(
     doc(collection(bob, "vip_payment_requests")), {
       uid: "bob",
       email: "bob@example.com",
       displayName: "Bob",
       plan: "VIP+ Permanen",
-      amountIdr: 750000,
+      amountIdr: 499000,
       paymentMethod: "SEABANK_TRANSFER",
       bankName: "SeaBank",
       accountNumber: "901023118338",
@@ -218,7 +218,7 @@ try {
   ));
   await deny("admin tidak dapat menulis metadata simulasi ke hak VIP pelanggan", updateDoc(doc(admin, "vip_members/alice"), {
     membershipStatus: "ACTIVE",
-    membershipPlan: "VIP+ Mingguan (7 hari)",
+    membershipPlan: "VIP+ Permanen",
     startedAt: Timestamp.now(),
     expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000),
     testMode: true,
