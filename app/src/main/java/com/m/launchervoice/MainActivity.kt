@@ -2116,52 +2116,6 @@ private fun MLauncherHome(
                         ) {
                             Text(if (adminDashboardLoading) "MEMUAT DATA..." else "PERBARUI SEMUA DATA")
                         }
-                                    Card(
-                                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
-                                        // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
-                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
-                ),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF547087))
-                                    ) {
-                                        Column(Modifier.padding(10.dp)) {
-                                            Text(mAsistenUiText("SIMULASI MASA AKTIF VIP", isEnglish), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                            Text(mAsistenUiText("Uji masa aktif VIP Permanen secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun.", isEnglish), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-                                            OutlinedButton(
-                                                onClick = {
-                                                    val nowMillis = System.currentTimeMillis()
-                                                    val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
-                                                    val packages = listOf(
-                                                        "VIP Permanen" to -1
-                                                    )
-                                                    simulationMessage = buildString {
-                                                        append("Waktu mulai simulasi: ")
-                                                        append(formatter.format(java.util.Date(nowMillis)))
-                                                        packages.forEach { (label, days) ->
-                                                            append("\\n")
-                                                            append(label.replace("VIP+", "VIP"))
-                                                            append(": ")
-                                                            if (days < 0) {
-                                                                append("Tidak kedaluwarsa")
-                                                            } else {
-                                                                val expiryMillis = nowMillis + days.toLong() * 86400000L
-                                                                append(formatter.format(java.util.Date(expiryMillis)))
-                                                            }
-                                                        }
-                                                        append("\\n\\nSIMULASI SELESAI — data akun dan transaksi tidak diubah.")
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(mAsistenUiText("UJI VIP PERMANEN", isEnglish), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            if (simulationMessage.isNotBlank()) {
-                                                Text(simulationMessage, color = Color.White, fontSize = 10.sp, lineHeight = 16.sp)
-                                            }
-                                        }
-                                    }
                                     OutlinedButton(onClick = {
                                         if (!adminBusy) {
                                             adminBusy = true
