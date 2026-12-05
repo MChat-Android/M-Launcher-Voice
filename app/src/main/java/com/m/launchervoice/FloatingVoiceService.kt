@@ -4,6 +4,11 @@ import android.app.*
 import android.Manifest
 import android.content.Context
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -77,6 +82,14 @@ class FloatingVoiceService : Service() {
     private var audioRouteRestartRunnable: Runnable? = null
     private var recognitionBeepRestoreRunnable: Runnable? = null
     private var systemVolumeBeforeRecognition: Int? = null
+    private var deviceMonitorReceiver: BroadcastReceiver? = null
+    private var deviceNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var devicePopup: TextView? = null
+    private var devicePopupDismiss: Runnable? = null
+    private var wasNetworkConnected: Boolean? = null
+    private var wasHotBattery = false
+    private var lastBatteryWarningLevel = 101
+    private var cacheCheckRunnable: Runnable? = null
 
     private lateinit var layoutParams: WindowManager.LayoutParams
 
@@ -321,7 +334,9 @@ class FloatingVoiceService : Service() {
         initializeVoiceAssistant()
         if (vipMode) {
             watchVipMembership()
+            startDeviceMonitoring()
         } else {
+            stopDeviceMonitoring()
             membershipListener?.remove()
             membershipListener = null
         }
@@ -329,6 +344,169 @@ class FloatingVoiceService : Service() {
         createOverlay()
         // VIP kini memakai pola satu ketukan untuk satu perintah seperti Standard.
         // Tidak ada pengenalan suara otomatis saat widget baru diaktifkan.
+    }
+
+    // Pemantauan perangkat hanya aktif pada mode VIP. Semua laporan memakai panel overlay sementara.
+    private fun showDevicePopup(message: String) {
+        if (!vipMode || !Settings.canDrawOverlays(this)) return
+        handler.post {
+            try {
+                val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                devicePopupDismiss?.let { handler.removeCallbacks(it) }
+                devicePopup?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+                val density = resources.displayMetrics.density
+                val panel = TextView(this).apply {
+                    text = message
+                    textSize = 13f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    setPadding((18 * density).toInt(), (13 * density).toInt(), (18 * density).toInt(), (13 * density).toInt())
+                    background = GradientDrawable().apply {
+                        setColor(0xEE173247.toInt())
+                        cornerRadius = 16f * density
+                        setStroke((1.5f * density).toInt(), 0xFF55CBE5.toInt())
+                    }
+                    elevation = 18f * density
+                }
+                val params = WindowManager.LayoutParams(
+                    (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    y = (90 * density).toInt()
+                }
+                wm.addView(panel, params)
+                devicePopup = panel
+                val dismiss = Runnable {
+                    try { wm.removeView(panel) } catch (_: Exception) {}
+                    if (devicePopup === panel) devicePopup = null
+                    devicePopupDismiss = null
+                }
+                devicePopupDismiss = dismiss
+                handler.postDelayed(dismiss, 5000L)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun startDeviceMonitoring() {
+        if (!vipMode) return
+        stopDeviceMonitoring()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+                    val level = intent.getIntExtra("level", -1)
+                    val scale = intent.getIntExtra("scale", 100).coerceAtLeast(1)
+                    val percent = if (level >= 0) level * 100 / scale else -1
+                    val temperature = intent.getIntExtra("temperature", -1) / 10f
+                    if (percent >= 0) {
+                        if (percent <= 10 && lastBatteryWarningLevel > 10) {
+                            showDevicePopup("Baterai sangat rendah: $percent%. Silakan isi daya.")
+                            lastBatteryWarningLevel = 10
+                        } else if (percent <= 20 && lastBatteryWarningLevel > 20) {
+                            showDevicePopup("Baterai mulai sedikit: $percent%. Pertimbangkan mengisi daya.")
+                            lastBatteryWarningLevel = 20
+                        } else if (percent > 20) {
+                            lastBatteryWarningLevel = 101
+                        }
+                        if (percent >= 100 && lastBatteryWarningLevel != 100) {
+                            showDevicePopup("Baterai sudah penuh 100%.")
+                            lastBatteryWarningLevel = 100
+                        }
+                    }
+                    if (temperature >= 42f && !wasHotBattery) {
+                        wasHotBattery = true
+                        showDevicePopup("Peringatan: suhu baterai tinggi (" + String.format(Locale.US, "%.1f", temperature) + "°C). Dinginkan HP.")
+                    } else if (temperature in 0f..39f && wasHotBattery) {
+                        wasHotBattery = false
+                        showDevicePopup("Suhu baterai kembali normal (" + String.format(Locale.US, "%.1f", temperature) + "°C).")
+                    }
+                } else if (intent?.action == Intent.ACTION_BATTERY_LOW) {
+                    showDevicePopup("Baterai HP lemah. Silakan isi daya.")
+                }
+            }
+        }
+        deviceMonitorReceiver = receiver
+        try {
+            registerReceiver(receiver, IntentFilter().apply {
+                addAction(Intent.ACTION_BATTERY_CHANGED)
+                addAction(Intent.ACTION_BATTERY_LOW)
+            })
+        } catch (_: Exception) { deviceMonitorReceiver = null }
+
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        try {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val disconnectedBefore = wasNetworkConnected == false
+                    wasNetworkConnected = true
+                    if (disconnectedBefore) showDevicePopup("Jaringan internet tersambung kembali.")
+                }
+                override fun onLost(network: Network) {
+                    val active = connectivity.activeNetwork
+                    val connected = active != null &&
+                        connectivity.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                    val connectedBefore = wasNetworkConnected != false
+                    wasNetworkConnected = connected
+                    if (connectedBefore && !connected) showDevicePopup("Jaringan internet terputus.")
+                }
+                override fun onUnavailable() {
+                    if (wasNetworkConnected != false) showDevicePopup("Jaringan internet tidak tersedia.")
+                    wasNetworkConnected = false
+                }
+            }
+            deviceNetworkCallback = callback
+            connectivity.registerDefaultNetworkCallback(callback)
+            val active = connectivity.activeNetwork
+            wasNetworkConnected = active != null &&
+                connectivity.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Exception) { deviceNetworkCallback = null }
+
+        val cacheCheck = object : Runnable {
+            override fun run() {
+                if (!vipMode || !serviceInitialized) return
+                val bytes = cacheDirectoryBytes(cacheDir) + (externalCacheDir?.let { cacheDirectoryBytes(it) } ?: 0L)
+                val megabytes = bytes / (1024L * 1024L)
+                val prefs = getSharedPreferences("m_device_monitor", MODE_PRIVATE)
+                val lastNotice = prefs.getLong("last_cache_notice", 0L)
+                if (megabytes >= 100 && System.currentTimeMillis() - lastNotice >= 24L * 60L * 60L * 1000L) {
+                    showDevicePopup("Cache sementara M Asisten menumpuk (" + megabytes + " MB). Periksa penyimpanan HP.")
+                    prefs.edit().putLong("last_cache_notice", System.currentTimeMillis()).apply()
+                }
+                handler.postDelayed(this, 6L * 60L * 60L * 1000L)
+            }
+        }
+        cacheCheckRunnable = cacheCheck
+        handler.post(cacheCheck)
+    }
+
+    private fun cacheDirectoryBytes(directory: java.io.File): Long {
+        return try {
+            if (!directory.exists()) return 0L
+            directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } catch (_: Exception) { 0L }
+    }
+
+    private fun stopDeviceMonitoring() {
+        deviceMonitorReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        deviceMonitorReceiver = null
+        deviceNetworkCallback?.let {
+            try { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } catch (_: Exception) {}
+        }
+        deviceNetworkCallback = null
+        cacheCheckRunnable?.let { handler.removeCallbacks(it) }
+        cacheCheckRunnable = null
+        devicePopupDismiss?.let { handler.removeCallbacks(it) }
+        devicePopupDismiss = null
+        devicePopup?.let {
+            try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {}
+        }
+        devicePopup = null
+        wasNetworkConnected = null
+        wasHotBattery = false
+        lastBatteryWarningLevel = 101
     }
 
     private fun acquireVipWakeLock() {
@@ -352,6 +530,7 @@ class FloatingVoiceService : Service() {
     }
 
     private fun stopCurrentMode() {
+        stopDeviceMonitoring()
         cancelVipIdleTimeout()
         vipStandbyExpired = false
         unregisterAudioDeviceMonitoring()
