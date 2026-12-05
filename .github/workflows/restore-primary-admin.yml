@@ -20,11 +20,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: admin-tools/package-lock.json
       - name: Install trusted admin dependencies
-        run: npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
+        run: npm install --prefix admin-tools --ignore-scripts --no-audit --no-fund
       - name: Configure private Firebase service account
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
