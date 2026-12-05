@@ -63,6 +63,17 @@ private val Muted = Color(0xFF9DB2C9)
 
 private const val TEST_INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
 
+private fun installedVersionLabel(context: android.content.Context): String {
+    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+    val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        packageInfo.longVersionCode
+    } else {
+        @Suppress("DEPRECATION")
+        packageInfo.versionCode.toLong()
+    }
+    return "V ${packageInfo.versionName.orEmpty()}-$installedCode"
+}
+
 // Hak VIP+ yang sudah diverifikasi disimpan agar tetap tersedia tanpa internet.
 // Cache terikat ke UID dan tidak boleh melewati masa berlaku membership.
 object VipEntitlementCache {
@@ -2014,7 +2025,7 @@ private fun MLauncherHome(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                "Versi ${LocalContext.current.packageManager.getPackageInfo(LocalContext.current.packageName, 0).versionName.orEmpty()}",
+                installedVersionLabel(LocalContext.current),
                 color = Muted,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
