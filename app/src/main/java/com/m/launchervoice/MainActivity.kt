@@ -1296,6 +1296,7 @@ private fun MLauncherHome(
     var adminTotalCount by remember { mutableStateOf(0) }
     var adminPendingCount by remember { mutableStateOf(0) }
     var adminVipRows by remember { mutableStateOf(listOf<String>()) }
+    var adminActiveVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminPaymentRows by remember { mutableStateOf(listOf<String>()) }
     var adminAuditEvents by remember { mutableStateOf(listOf<String>()) }
     var expandedPrivacySection by remember { mutableStateOf<String?>(null) }
@@ -1424,20 +1425,36 @@ private fun MLauncherHome(
         val db = FirebaseFirestore.getInstance()
         db.collection("vip_members").limit(500).get()
             .addOnSuccessListener { snapshot ->
+                val now = System.currentTimeMillis()
                 val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
+                val validActiveDocuments = snapshot.documents.filter { document ->
+                    val status = document.getString("membershipStatus") == "ACTIVE"
+                    val isTestEntitlement = document.getBoolean("testMode") == true
+                    val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    status && !isTestEntitlement && (expiresAt == 0L || expiresAt > now)
+                }
+                adminActiveVipRows = validActiveDocuments.map { document ->
+                    val email = document.getString("email").orEmpty().ifBlank { document.id }
+                    val plan = document.getString("membershipPlan") ?: "VIP"
+                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
+                    "$email • ACTIVE • $plan • Berakhir: $expiry"
+                }
                 adminVipRows = snapshot.documents.map { document ->
                     val email = document.getString("email").orEmpty().ifBlank { document.id }
-                    val status = document.getString("membershipStatus") ?: "FREE"
+                    val rawStatus = document.getString("membershipStatus") ?: "FREE"
+                    val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    val isTestEntitlement = document.getBoolean("testMode") == true
+                    val status = if (rawStatus == "ACTIVE" &&
+                        (isTestEntitlement || (expiresAt > 0L && expiresAt <= now))
+                    ) "EXPIRED / INACTIVE" else rawStatus
                     val plan = document.getString("membershipPlan") ?: "Standard"
                     val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
                     "$email • $status • $plan • Berakhir: $expiry"
                 }
+                adminActiveCount = validActiveDocuments.size
                 db.collection("vip_members").count()
                     .get(com.google.firebase.firestore.AggregateSource.SERVER)
                     .addOnSuccessListener { adminTotalCount = it.count.toInt() }
-                db.collection("vip_members").whereEqualTo("membershipStatus", "ACTIVE").count()
-                    .get(com.google.firebase.firestore.AggregateSource.SERVER)
-                    .addOnSuccessListener { adminActiveCount = it.count.toInt() }
                 db.collection("vip_payment_requests")
                     .whereEqualTo("status", "PENDING_REVIEW").count()
                     .get(com.google.firebase.firestore.AggregateSource.SERVER)
@@ -2106,7 +2123,7 @@ private fun MLauncherHome(
                                 title = { Text("DAFTAR VIP AKTIF", color = Cyan, fontWeight = FontWeight.Bold) },
                                 text = {
                                     Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        val activeRows = adminVipRows.filter { it.contains("• ACTIVE •") }
+                                        val activeRows = adminActiveVipRows
                                         if (activeRows.isEmpty()) Text("Belum ada akun VIP aktif yang dimuat.", color = Muted, fontSize = 11.sp)
                                         else activeRows.forEach { item ->
                                             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
