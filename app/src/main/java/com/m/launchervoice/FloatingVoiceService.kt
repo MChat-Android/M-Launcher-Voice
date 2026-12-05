@@ -401,20 +401,17 @@ class FloatingVoiceService : Service() {
                     val scale = intent.getIntExtra("scale", 100).coerceAtLeast(1)
                     val percent = if (level >= 0) level * 100 / scale else -1
                     val temperature = intent.getIntExtra("temperature", -1) / 10f
-                    if (percent >= 0) {
-                        if (percent <= 10 && lastBatteryWarningLevel > 10) {
-                            showDevicePopup("Baterai sangat rendah: $percent%. Silakan isi daya.")
-                            lastBatteryWarningLevel = 10
-                        } else if (percent <= 20 && lastBatteryWarningLevel > 20) {
-                            showDevicePopup("Baterai mulai sedikit: $percent%. Pertimbangkan mengisi daya.")
-                            lastBatteryWarningLevel = 20
-                        } else if (percent > 20) {
-                            lastBatteryWarningLevel = 101
-                        }
-                        if (percent >= 100 && lastBatteryWarningLevel != 100) {
-                            showDevicePopup("Baterai sudah penuh 100%.")
-                            lastBatteryWarningLevel = 100
-                        }
+                    if (percent >= 100) {
+                        if (lastBatteryWarningLevel != 100) showDevicePopup("Baterai sudah penuh 100%.")
+                        lastBatteryWarningLevel = 100
+                    } else if (percent in 0..10) {
+                        if (lastBatteryWarningLevel > 10) showDevicePopup("Baterai sangat rendah: $percent%. Silakan isi daya.")
+                        lastBatteryWarningLevel = 10
+                    } else if (percent in 11..20) {
+                        if (lastBatteryWarningLevel > 20) showDevicePopup("Baterai mulai sedikit: $percent%. Pertimbangkan mengisi daya.")
+                        lastBatteryWarningLevel = 20
+                    } else if (percent > 20) {
+                        lastBatteryWarningLevel = 101
                     }
                     if (temperature >= 42f && !wasHotBattery) {
                         wasHotBattery = true
