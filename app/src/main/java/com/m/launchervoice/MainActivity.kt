@@ -2333,7 +2333,7 @@ private fun MLauncherHome(
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("VIP AKTIF", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
@@ -2348,7 +2348,7 @@ private fun MLauncherHome(
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("TOTAL AKUN", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminTotalCount.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminTotalCount.toString(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
@@ -2363,7 +2363,7 @@ private fun MLauncherHome(
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("MENUNGGU", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 18.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
@@ -2378,7 +2378,7 @@ private fun MLauncherHome(
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("VIP TERVERIFIKASI", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 18.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
@@ -2393,7 +2393,7 @@ private fun MLauncherHome(
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("PENGGUNA STANDAR", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminStandardCount.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminStandardCount.toString(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
