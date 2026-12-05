@@ -2327,21 +2327,6 @@ private fun MLauncherHome(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                             Card(
-                                modifier = Modifier.wrapContentSize().clickable { showActiveAccountsDialog = true },
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("VIP AKTIF", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Normal)
-                                }
-                            }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                            Card(
                                 modifier = Modifier.wrapContentSize().clickable { showAllAccountsDialog = true },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
                                 shape = RoundedCornerShape(50)
@@ -2357,13 +2342,13 @@ private fun MLauncherHome(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                             Card(
-                                modifier = Modifier.wrapContentSize(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515)),
+                                modifier = Modifier.wrapContentSize().clickable { showActiveAccountsDialog = true },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("MENUNGGU", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                    Text("VIP AKTIF", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
@@ -2394,6 +2379,21 @@ private fun MLauncherHome(
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("PENGGUNA STANDAR", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
                                     Text(adminStandardCount.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                                }
+                            }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                            Card(
+                                modifier = Modifier.wrapContentSize(),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515)),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("MENUNGGU", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 15.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
                             }
