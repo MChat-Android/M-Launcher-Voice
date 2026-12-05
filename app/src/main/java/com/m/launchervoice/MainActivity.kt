@@ -2077,6 +2077,8 @@ private fun MLauncherHome(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        var showAdminMembershipDetails by remember { mutableStateOf(false) }
+                        var showAdminPaymentHistory by remember { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
                                 Column(Modifier.padding(10.dp)) {
@@ -2284,23 +2286,39 @@ private fun MLauncherHome(
                                             }
                                         }
                                     }
-                        Text("DATA KEANGGOTAAN (maks. 100 akun)", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        if (adminVipRows.isEmpty()) {
-                            Text("Belum ada data atau data belum dimuat.", color = Muted, fontSize = 10.sp)
-                        } else {
-                            adminVipRows.forEach { item ->
-                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                    Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
+                        OutlinedButton(
+                            onClick = { showAdminMembershipDetails = !showAdminMembershipDetails },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                        ) {
+                            Text(if (showAdminMembershipDetails) "▲  DATA KEANGGOTAAN (maks. 100 akun)" else "▼  DATA KEANGGOTAAN (maks. 100 akun)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (showAdminMembershipDetails) {
+                            if (adminVipRows.isEmpty()) {
+                                Text("Belum ada data atau data belum dimuat.", color = Muted, fontSize = 10.sp)
+                            } else {
+                                adminVipRows.forEach { item ->
+                                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                        Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
+                                    }
                                 }
                             }
                         }
-                        Text("RIWAYAT PEMBAYARAN (maks. 100 transaksi)", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        if (adminPaymentRows.isEmpty()) {
-                            Text("Belum ada riwayat pembayaran.", color = Muted, fontSize = 10.sp)
-                        } else {
-                            adminPaymentRows.forEach { item ->
-                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                    Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
+                        OutlinedButton(
+                            onClick = { showAdminPaymentHistory = !showAdminPaymentHistory },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                        ) {
+                            Text(if (showAdminPaymentHistory) "▲  RIWAYAT PEMBAYARAN (maks. 100 transaksi)" else "▼  RIWAYAT PEMBAYARAN (maks. 100 transaksi)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (showAdminPaymentHistory) {
+                            if (adminPaymentRows.isEmpty()) {
+                                Text("Belum ada riwayat pembayaran.", color = Muted, fontSize = 10.sp)
+                            } else {
+                                adminPaymentRows.forEach { item ->
+                                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                        Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
+                                    }
                                 }
                             }
                         }
