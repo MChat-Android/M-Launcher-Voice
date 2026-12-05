@@ -3009,21 +3009,125 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        // Pencarian tempat terdekat dibuka sebagai hasil pencarian Google Maps.
-        // Google Maps menggunakan lokasi perangkat saat ini untuk menafsirkan "terdekat".
+        // Pencarian tempat: dukung banyak kategori dan variasi ucapan alami.
+        // Google Maps menentukan hasil berdasarkan lokasi perangkat saat ini.
+        val placeCategories = listOf(
+            "kantor polisi" to listOf("kantor polisi", "polsek", "polres", "polda", "pos polisi", "polisi"),
+            "kantor TNI" to listOf("kantor tni", "koramil", "kodim"),
+            "pemadam kebakaran" to listOf("pemadam kebakaran", "damkar", "pemadam"),
+            "rumah sakit" to listOf("rumah sakit", "rsud", "rs", "igd"),
+            "puskesmas" to listOf("puskesmas", "pusat kesehatan masyarakat"),
+            "klinik" to listOf("klinik", "praktek dokter", "praktik dokter"),
+            "dokter gigi" to listOf("dokter gigi", "klinik gigi"),
+            "dokter hewan" to listOf("dokter hewan", "klinik hewan", "dokter binatang"),
+            "apotek" to listOf("apotek", "apotik", "toko obat"),
+            "laboratorium kesehatan" to listOf("laboratorium", "lab kesehatan", "lab medis"),
+            "bidan" to listOf("bidan", "klinik bersalin", "rumah bersalin"),
+            "ambulans" to listOf("ambulans", "ambulan"),
+            "kantor PMI" to listOf("pmi", "palang merah"),
+            "kantor SAR" to listOf("kantor sar", "basarnas"),
+            "kantor BPBD" to listOf("bpbd", "badan penanggulangan bencana"),
+            "ATM" to listOf("atm", "anjungan tunai mandiri"),
+            "bank" to listOf("bank", "kantor bank"),
+            "pegadaian" to listOf("pegadaian", "gadai"),
+            "money changer" to listOf("money changer", "penukaran uang", "tukar uang"),
+            "kantor pajak" to listOf("kantor pajak", "pajak"),
+            "SPBU" to listOf("spbu", "pom bensin", "pompa bensin", "pertamina", "isi bensin", "isi bbm"),
+            "SPKLU" to listOf("spklu", "cas mobil listrik", "pengisian mobil listrik", "charging station"),
+            "bengkel mobil" to listOf("bengkel mobil", "servis mobil", "service mobil"),
+            "bengkel motor" to listOf("bengkel motor", "servis motor", "service motor"),
+            "tambal ban" to listOf("tambal ban", "tukang tambal ban", "toko ban"),
+            "cuci mobil" to listOf("cuci mobil", "car wash"),
+            "cuci motor" to listOf("cuci motor"),
+            "dealer kendaraan" to listOf("dealer", "showroom mobil", "showroom motor"),
+            "tempat parkir" to listOf("tempat parkir", "parkiran", "parkir"),
+            "minimarket" to listOf("minimarket", "indomaret", "alfamart", "alfamidi"),
+            "supermarket" to listOf("supermarket", "swalayan", "toserba"),
+            "pasar tradisional" to listOf("pasar tradisional", "pasar"),
+            "pusat perbelanjaan" to listOf("mall", "mal", "pusat perbelanjaan"),
+            "toko elektronik" to listOf("toko elektronik", "toko listrik"),
+            "toko bangunan" to listOf("toko bangunan", "material bangunan"),
+            "toko komputer" to listOf("toko komputer", "servis komputer"),
+            "restoran" to listOf("restoran", "restaurant"),
+            "rumah makan" to listOf("rumah makan", "warung makan", "warteg", "tempat makan"),
+            "kafe" to listOf("kafe", "cafe", "kedai kopi", "coffee shop", "kopi"),
+            "restoran cepat saji" to listOf("fast food", "makanan cepat saji", "ayam goreng cepat saji"),
+            "toko roti" to listOf("toko roti", "bakery", "toko kue", "toko donat"),
+            "hotel" to listOf("hotel", "motel"),
+            "penginapan" to listOf("penginapan", "homestay", "guest house", "guesthouse"),
+            "vila" to listOf("vila", "villa", "resort"),
+            "apartemen" to listOf("apartemen", "apartment"),
+            "terminal bus" to listOf("terminal bus", "terminal"),
+            "stasiun kereta" to listOf("stasiun kereta", "stasiun"),
+            "bandara" to listOf("bandara", "airport", "lapangan terbang"),
+            "pelabuhan" to listOf("pelabuhan", "dermaga"),
+            "halte bus" to listOf("halte", "halte bus"),
+            "sekolah" to listOf("sekolah", "sd", "smp", "sma", "smk"),
+            "universitas" to listOf("universitas", "kampus", "perguruan tinggi"),
+            "pesantren" to listOf("pesantren", "pondok pesantren"),
+            "tempat kursus" to listOf("tempat kursus", "lembaga kursus", "bimbingan belajar", "bimbel"),
+            "masjid" to listOf("masjid", "masjid besar"),
+            "musala" to listOf("musala", "mushola", "surau"),
+            "gereja" to listOf("gereja"),
+            "pura" to listOf("pura"),
+            "vihara" to listOf("vihara"),
+            "klenteng" to listOf("klenteng"),
+            "pantai" to listOf("pantai"),
+            "taman wisata" to listOf("taman wisata", "tempat wisata", "objek wisata", "wisata"),
+            "kebun binatang" to listOf("kebun binatang", "zoo"),
+            "museum" to listOf("museum"),
+            "air terjun" to listOf("air terjun", "curug"),
+            "taman kota" to listOf("taman kota", "taman"),
+            "alun-alun" to listOf("alun alun", "alun-alun"),
+            "kantor desa" to listOf("kantor desa", "balai desa"),
+            "kantor kelurahan" to listOf("kantor kelurahan", "kelurahan"),
+            "kantor kecamatan" to listOf("kantor kecamatan", "kecamatan"),
+            "kantor bupati" to listOf("kantor bupati", "kantor pemerintahan"),
+            "kantor pos" to listOf("kantor pos", "pos indonesia"),
+            "pengadilan" to listOf("pengadilan", "kantor pengadilan"),
+            "perpustakaan" to listOf("perpustakaan", "library"),
+            "lapangan futsal" to listOf("lapangan futsal", "futsal"),
+            "lapangan sepak bola" to listOf("lapangan sepak bola", "lapangan bola"),
+            "lapangan badminton" to listOf("lapangan badminton", "lapangan bulu tangkis", "badminton"),
+            "lapangan tenis" to listOf("lapangan tenis", "tenis"),
+            "lapangan padel" to listOf("lapangan padel", "padel"),
+            "kolam renang" to listOf("kolam renang", "swimming pool"),
+            "pusat kebugaran" to listOf("pusat kebugaran", "gym", "fitness"),
+            "toilet umum" to listOf("toilet umum", "wc umum", "kamar mandi umum"),
+            "laundry" to listOf("laundry", "tempat cuci pakaian"),
+            "pangkas rambut" to listOf("pangkas rambut", "barbershop", "tukang cukur"),
+            "salon" to listOf("salon", "salon kecantikan"),
+            "penjahit" to listOf("penjahit", "tailor"),
+            "fotokopi" to listOf("fotokopi", "photocopy"),
+            "percetakan" to listOf("percetakan", "print"),
+            "tempat penitipan anak" to listOf("penitipan anak", "daycare", "tempat penitipan anak")
+        )
+        val locationAction = Regex(
+            "^(?:tolong\\s+)?(?:carikan|cari|temukan|di mana|dimana|tunjukkan|tampilkan|buka|arah ke|rute ke|navigasi ke|antar saya ke)\\b"
+        ).containsMatchIn(text)
         val nearbyRequest = text.contains("terdekat") ||
-            text.contains("di sekitar saya") ||
-            text.contains("di dekat saya") ||
-            text.contains("near me") ||
-            text.contains("nearby")
+            text.contains("di sekitar saya") || text.contains("di sekitar sini") ||
+            text.contains("di dekat saya") || text.contains("dekat sini") ||
+            text.contains("near me") || text.contains("nearby") ||
+            (locationAction && placeCategories.any { entry ->
+                entry.second.any { alias -> text.contains(alias) }
+            })
+
         if (nearbyRequest) {
-            val nearbyQuery = text
+            var nearbyQuery = text
                 .replace(
-                    Regex("^(?:tolong\\s+)?(?:carikan|cari|temukan|buka|tampilkan|tunjukkan|kasih tahu)\\s+"),
+                    Regex("^(?:tolong\\s+)?(?:carikan|cari|temukan|di mana|dimana|tunjukkan|tampilkan|buka|arah ke|rute ke|navigasi ke|antar saya ke|kasih tahu)\\s*"),
                     ""
                 )
-                .replace(Regex("\\s+(?:di sekitar saya|di dekat saya|near me|nearby)$"), "")
+                .replace(
+                    Regex("\\s+(?:terdekat|di sekitar saya|di sekitar sini|di dekat saya|dekat sini|near me|nearby)$"),
+                    ""
+                )
                 .trim()
+            val matchedCategory = placeCategories.firstOrNull { entry ->
+                entry.second.any { alias -> nearbyQuery.contains(alias) }
+            }
+            if (matchedCategory != null) nearbyQuery = matchedCategory.first
             if (nearbyQuery.isNotBlank() && nearbyQuery !in setOf("terdekat", "nearby", "near me")) {
                 val query = Uri.encode(nearbyQuery)
                 val mapsSearchIntent = Intent(
