@@ -1443,9 +1443,19 @@ private fun MLauncherHome(
                         }
                     }
                 }
+            // Angka MENUNGGU mengikuti seluruh permintaan yang masih perlu diperiksa,
+            // termasuk permintaan baru dan perubahan status verifikasi/penolakan.
+            val pendingPaymentRegistration = db.collection("vip_payment_requests")
+                .whereEqualTo("status", "PENDING_REVIEW")
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null) {
+                        adminPendingCount = snapshot.size()
+                    }
+                }
             onDispose {
                 memberRegistration.remove()
                 paymentRegistration.remove()
+                pendingPaymentRegistration.remove()
             }
         }
     }
