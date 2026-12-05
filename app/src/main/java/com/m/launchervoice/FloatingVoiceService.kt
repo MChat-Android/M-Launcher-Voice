@@ -1588,11 +1588,11 @@ class FloatingVoiceService : Service() {
         val pendingNavigationDestination = navigationPrefs.getString("pending_destination", null)
         if (!pendingNavigationDestination.isNullOrBlank()) {
             val vehicleMode = when {
-                text in setOf("mobil", "pakai mobil", "dengan mobil", "kendaraan mobil") -> "driving"
-                text in setOf("motor", "sepeda motor", "pakai motor", "dengan motor") -> "two-wheeler"
-                text in setOf("jalan kaki", "jalan", "berjalan kaki", "jalan aja") -> "walking"
-                text in setOf("sepeda", "pakai sepeda", "dengan sepeda") -> "bicycling"
-                text in setOf("batal", "batalkan", "tidak jadi") -> "cancel"
+                Regex("\\b(mobil|roda empat|kendaraan roda empat)\\b").containsMatchIn(text) -> "driving"
+                Regex("\\b(sepeda motor|motor|roda dua|kendaraan roda dua)\\b").containsMatchIn(text) -> "two-wheeler"
+                Regex("\\b(jalan kaki|berjalan kaki|jalan saja|jalan aja|berjalan|jalan)\\b").containsMatchIn(text) -> "walking"
+                Regex("\\b(sepeda|bersepeda)\\b").containsMatchIn(text) -> "bicycling"
+                Regex("\\b(batal|batalkan|batalin|tidak jadi|gak jadi|enggak jadi|nggak jadi|ga jadi)\\b").containsMatchIn(text) -> "cancel"
                 else -> null
             }
             if (vehicleMode == "cancel") {
@@ -1627,7 +1627,7 @@ class FloatingVoiceService : Service() {
 
         // Perintah navigasi tujuan tertentu. Google Maps menjadi satu-satunya penyedia rute.
         val navigationDestination = Regex(
-            "^(?:navigasi ke|rute ke|arah ke|antar saya ke|tunjukkan rute ke|buka rute ke)\\s+(.+)$"
+            "^(?:navigasi ke|navigasikan ke|rute ke|cari rute ke|carikan rute ke|arah ke|arahkan saya ke|arahkan saya menuju|antar saya ke|antarkan saya ke|bawa saya ke|bawa aku ke|tolong antar saya ke|tunjukkan rute ke|tunjukkan jalan ke|buka rute ke|pergi ke|mau ke|saya mau ke|aku mau ke)\\s+(.+)$"
         ).matchEntire(text)?.groupValues?.get(1)?.trim()
         if (!navigationDestination.isNullOrBlank()) {
             navigationPrefs.edit().putString("pending_destination", navigationDestination).apply()
