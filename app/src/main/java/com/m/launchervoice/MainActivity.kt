@@ -1301,6 +1301,8 @@ private fun MLauncherHome(
     var adminVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminActiveVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminVerifiedVipRows by remember { mutableStateOf(listOf<String>()) }
+    var adminActiveMismatchNames by remember { mutableStateOf(setOf<String>()) }
+    var adminVerifiedMismatchNames by remember { mutableStateOf(setOf<String>()) }
     var adminStandardRows by remember { mutableStateOf(listOf<String>()) }
     var adminPaymentRows by remember { mutableStateOf(listOf<String>()) }
     var adminAuditEvents by remember { mutableStateOf(listOf<String>()) }
@@ -1399,21 +1401,46 @@ private fun MLauncherHome(
                         document.getBoolean("testMode") != true &&
                         (expiry == 0L || expiry > nowForAudit)
                 }
-                val verifiedForAudit = activeForAudit.filter {
-                    !it.getString("verifiedPaymentRequestId").isNullOrBlank()
-                }
-                val allVerificationLinksMatch = verifiedForAudit.all { member ->
+                val requestIdsByUid = verifiedPayments.entries
+                    .filter { it.value.isNotBlank() }
+                    .groupBy({ it.value }, { it.key })
+                val matchedVerifiedMembers = activeForAudit.filter { member ->
                     val requestId = member.getString("verifiedPaymentRequestId").orEmpty()
-                    verifiedPayments[requestId] == member.id
+                    requestId.isNotBlank() && verifiedPayments[requestId] == member.id
                 }
-                // Dua akun VIP manual admin dikecualikan dari verifikasi pembayaran.
-                // Semua VIP aktif lainnya wajib memiliki ID pembayaran VERIFIED yang
-                // UID-nya sama dengan UID dokumen anggota.
+                val matchedVerifiedUids = matchedVerifiedMembers.map { it.id }.toSet()
+                val nameFor: (com.google.firebase.firestore.DocumentSnapshot) -> String = { member ->
+                    member.getString("email").orEmpty().ifBlank { member.id }
+                }
+                adminActiveMismatchNames = activeForAudit
+                    .filter { it.id !in matchedVerifiedUids }
+                    .map { nameFor(it) }.toSet()
+                val verifiedUids = requestIdsByUid.keys
+                val memberByUid = members.associateBy { it.id }
+                adminVerifiedMismatchNames = verifiedUids
+                    .filter { uid ->
+                        val member = memberByUid[uid]
+                        member == null ||
+                            member !in activeForAudit ||
+                            member.getString("verifiedPaymentRequestId").orEmpty() !in requestIdsByUid[uid].orEmpty()
+                    }
+                    .map { uid -> memberByUid[uid]?.let { nameFor(it) } ?: uid }
+                    .toSet()
+                val formatterForAudit = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
+                adminVerifiedVipRows = verifiedUids.map { uid ->
+                    val member = memberByUid[uid]
+                    val displayName = member?.let { nameFor(it) } ?: uid
+                    val plan = member?.getString("membershipPlan") ?: "VIP"
+                    val expiry = member?.getTimestamp("expiresAt")?.toDate()?.let { formatterForAudit.format(it) } ?: "Tidak ditemukan di VIP aktif"
+                    "$displayName • TERVERIFIKASI • $plan • Berakhir: $expiry"
+                }.sorted()
+                adminVerifiedCount = matchedVerifiedUids.size
+                // Dua akun VIP manual admin menjadi pengecualian jumlah.
+                // Selain dua akun tersebut, setiap VIP aktif wajib cocok dengan pembayaran VERIFIED.
                 val expectedVerifiedCount = activeForAudit.size - 2
                 adminIntegrityStatus = if (
                     expectedVerifiedCount >= 0 &&
-                    verifiedForAudit.size == expectedVerifiedCount &&
-                    allVerificationLinksMatch
+                    matchedVerifiedUids.size == expectedVerifiedCount
                 ) "AMAN" else "BAHAYA"
             }
             val memberRegistration = db.collection("vip_members")
@@ -1441,18 +1468,7 @@ private fun MLauncherHome(
                             val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
                             "$email • ACTIVE • $plan • Berakhir: $expiry"
                         }
-                        // Pembayaran terverifikasi ditandai oleh ID permintaan yang
-                        // ditulis dalam transaksi verifikasi admin pada dokumen vip_members.
-                        val verifiedActiveDocuments = validActiveDocuments.filter {
-                            !it.getString("verifiedPaymentRequestId").isNullOrBlank()
-                        }
-                        adminVerifiedVipRows = verifiedActiveDocuments.map { document ->
-                            val email = document.getString("email").orEmpty().ifBlank { document.id }
-                            val plan = document.getString("membershipPlan") ?: "VIP"
-                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
-                            "$email • TERVERIFIKASI • $plan • Berakhir: $expiry"
-                        }
-                        adminVerifiedCount = verifiedActiveDocuments.size
+
                         val activeUids = validActiveDocuments.map { it.id }.toSet()
                         val standardDocuments = snapshot.documents.filter { it.id !in activeUids }
                         adminStandardCount = standardDocuments.size
