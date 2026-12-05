@@ -43,6 +43,7 @@ class FloatingVoiceService : Service() {
         const val EXTRA_MODE = "com.m.launchervoice.EXTRA_WIDGET_MODE"
         const val MODE_STANDARD = "standard"
         const val MODE_VIP = "vip"
+        const val ACTION_WIDGET_ACTIVE = "com.m.launchervoice.WIDGET_ACTIVE"
     }
 
     private enum class AppOpenResult {
@@ -289,7 +290,12 @@ class FloatingVoiceService : Service() {
     // Mode Standar dan VIP+ memakai siklus hidup terpisah.
     // Saat paket berubah, seluruh komponen mode lama dihentikan dahulu.
     private fun configureMode(enableVip: Boolean) {
-        if (serviceInitialized && vipMode == enableVip) return
+        if (serviceInitialized && vipMode == enableVip) {
+            if (::container.isInitialized && container.isAttachedToWindow) {
+                notifyWidgetActive()
+            }
+            return
+        }
 
         if (serviceInitialized) {
             stopCurrentMode()
@@ -506,9 +512,14 @@ class FloatingVoiceService : Service() {
         try {
             windowManager.addView(container, layoutParams)
             enableDragging()
+            notifyWidgetActive()
         } catch (e: Exception) {
             stopSelf()
         }
+    }
+
+    private fun notifyWidgetActive() {
+        sendBroadcast(Intent(ACTION_WIDGET_ACTIVE).setPackage(packageName))
     }
 
     private fun roundedBackground(color: Int, radius: Int): GradientDrawable {
