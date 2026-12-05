@@ -458,7 +458,15 @@ class MainActivity : ComponentActivity() {
 
     private val voiceMessageReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            message = intent?.getStringExtra("message").orEmpty().ifBlank { message }
+            when (intent?.action) {
+                FloatingVoiceService.ACTION_WIDGET_ACTIVE -> {
+                    // Tutup halaman utama hanya setelah overlay benar-benar berhasil tampil.
+                    moveTaskToBack(true)
+                }
+                "com.m.launchervoice.VOICE_MESSAGE" -> {
+                    message = intent.getStringExtra("message").orEmpty().ifBlank { message }
+                }
+            }
         }
     }
 
@@ -710,7 +718,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val filter = android.content.IntentFilter("com.m.launchervoice.VOICE_MESSAGE")
+        val filter = android.content.IntentFilter().apply {
+            addAction("com.m.launchervoice.VOICE_MESSAGE")
+            addAction(FloatingVoiceService.ACTION_WIDGET_ACTIVE)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(
                 voiceMessageReceiver,
