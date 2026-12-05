@@ -397,7 +397,14 @@ class MainActivity : ComponentActivity() {
             val user = FirebaseAuth.getInstance().currentUser
             if (user != null && !isAdminAccount) {
                 val expiresAt = VipEntitlementCache.expiry(this@MainActivity, user.uid)
-                if (expiresAt > 0L && System.currentTimeMillis() >= expiresAt) {
+                // Logout otomatis hanya berlaku untuk sesi yang sudah terverifikasi
+                // sedang memakai VIP. Saat aplikasi baru dibuka, status masih BELUM AKTIF
+                // sampai Firestore selesai diperiksa; akun VIP kedaluwarsa harus masuk
+                // sebagai Standar, bukan langsung dikeluarkan oleh cache lama.
+                val vipSessionVerified = vipMembershipStatus.startsWith("VIP+ AKTIF")
+                if (vipSessionVerified && expiresAt > 0L &&
+                    System.currentTimeMillis() >= expiresAt
+                ) {
                     vipExpiryLogoutInProgress = true
                     VipEntitlementCache.clear(this@MainActivity, user.uid)
                     signOutAccount()
