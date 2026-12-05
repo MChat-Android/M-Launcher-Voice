@@ -941,7 +941,7 @@ class MainActivity : ComponentActivity() {
                 startService(intent)
             }
             message = if (mode == FloatingVoiceService.MODE_VIP) {
-                "Widget VIP aktif. M Asisten siap menunggu panggilan Hallo M."
+                "Memverifikasi keanggotaan VIP dan menyiapkan widget..."
             } else {
                 "Widget Standar aktif. Ketuk lalu ucapkan perintah untuk aplikasi bawaan."
             }
@@ -1030,83 +1030,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startFloatingService() {
-        val user = FirebaseAuth.getInstance().currentUser
-        if (user == null) {
+        // Pengguna Standar tidak perlu menunggu token Google atau pembacaan
+        // Firestore VIP. Hak VIP tetap diverifikasi ulang oleh service sebelum
+        // mode VIP benar-benar diaktifkan.
+        val verifiedVip = isAdminAccount || vipMembershipStatus.startsWith("VIP")
+
+        if (!verifiedVip) {
             showStandardAdThen {
                 startWidgetService(FloatingVoiceService.MODE_STANDARD)
             }
             return
         }
-        val userUid = user.uid
 
-        fun launchWidget(mode: String) {
-            if (mode == FloatingVoiceService.MODE_STANDARD) {
-                showStandardAdThen { startWidgetService(mode) }
-            } else {
-                startWidgetService(mode)
-            }
-        }
-
-        fun activateVerifiedVip(
-            isVip: Boolean,
-            expiresAt: Long = 0L,
-            admin: Boolean = false,
-            fromOfflineCache: Boolean = false
-        ) {
-            if (isVip && !fromOfflineCache) {
-                VipEntitlementCache.save(this, userUid, true, expiresAt, admin)
-            } else if (!isVip) {
-                VipEntitlementCache.clear(this, userUid)
-            }
-            if (isVip &&
-                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-            ) {
-                message = "VIP aktif. Izinkan mikrofon untuk memakai asisten suara."
-                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                return
-            }
-            launchWidget(if (isVip) FloatingVoiceService.MODE_VIP else FloatingVoiceService.MODE_STANDARD)
-        }
-
-        fun useOfflineEntitlement() {
-            val cached = VipEntitlementCache.isActive(this, userUid)
-            activateVerifiedVip(
-                cached,
-                VipEntitlementCache.expiry(this, userUid),
-                VipEntitlementCache.isAdmin(this, userUid),
-                fromOfflineCache = true
-            )
-        }
-
-        user.getIdToken(true)
-            .addOnSuccessListener { token ->
-                val admin = token.claims["admin"] == true
-                isAdminAccount = admin
-                if (admin) {
-                    vipMembershipStatus = "VIP AKTIF • ADMIN"
-                    activateVerifiedVip(true, 0L, true)
-                } else {
-                    FirebaseFirestore.getInstance()
-                        .collection("vip_members")
-                        .document(userUid)
-                        .get(com.google.firebase.firestore.Source.SERVER)
-                        .addOnSuccessListener { member ->
-                            val expiresAt = member.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                            val active = member.getString("membershipStatus") == "ACTIVE" &&
-                                (expiresAt == 0L || expiresAt > System.currentTimeMillis())
-                            if (active) {
-                                vipMembershipStatus = "VIP AKTIF"
-                                activateVerifiedVip(true, expiresAt, false)
-                            } else {
-                                vipMembershipStatus = "PAKET STANDAR"
-                                activateVerifiedVip(false, 0L, false)
-                            }
-                        }
-                        .addOnFailureListener { useOfflineEntitlement() }
-                }
-            }
-            .addOnFailureListener { useOfflineEntitlement() }
+        startWidgetService(FloatingVoiceService.MODE_VIP)
     }
+
 }
 
 private fun mAsistenUiText(id: String, english: Boolean): String {
