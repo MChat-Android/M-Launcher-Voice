@@ -221,6 +221,51 @@ jobs:
           path: masisten.apk
           if-no-files-found: error
 
+
+  # Publish the latest successful APK to a dedicated raw-download branch.
+  # This feed is separate from GitHub Releases, so normal updates never publish a release.
+  publish-update-feed:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: m-asisten-update-feed
+      cancel-in-progress: false
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: M-Asisten-APK
+          path: /tmp/m-asisten-update
+      - name: Checkout update feed
+        uses: actions/checkout@v4
+        with:
+          ref: app-updates
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish APK and version manifest
+        env:
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          test -s /tmp/m-asisten-update/masisten.apk
+          cp /tmp/m-asisten-update/masisten.apk masisten.apk
+          cat > version.json <<EOF
+          {
+            "versionName": "3.1",
+            "versionCode": ${VERSION_CODE},
+            "apkUrl": "https://raw.githubusercontent.com/MChat-Android/M-Launcher-Voice/app-updates/masisten.apk"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add masisten.apk version.json
+          if git diff --cached --quiet; then
+            echo "Update feed sudah memuat APK ini."
+            exit 0
+          fi
+          git commit -m "Perbarui APK M Asisten build ${VERSION_CODE}"
+          git push origin HEAD:app-updates
+
   publish-release:
     needs: build
     # Keep the in-app updater supplied from the latest successful main build.
