@@ -1379,9 +1379,39 @@ private fun MLauncherHome(
             var firstMemberSnapshot = true
             var firstPaymentSnapshot = true
             val memberRegistration = db.collection("vip_members")
-                .limit(100)
                 .addSnapshotListener { snapshot, error ->
                     if (error == null && snapshot != null) {
+                        // Sinkronkan daftar dan angka secara langsung setiap ada akun
+                        // baru, perubahan status VIP, atau perubahan masa berlaku.
+                        val now = System.currentTimeMillis()
+                        val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
+                        val validActiveDocuments = snapshot.documents.filter { document ->
+                            val status = document.getString("membershipStatus") == "ACTIVE"
+                            val isTestEntitlement = document.getBoolean("testMode") == true
+                            val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                            status && !isTestEntitlement && (expiresAt == 0L || expiresAt > now)
+                        }
+                        adminActiveVipRows = validActiveDocuments.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val plan = document.getString("membershipPlan") ?: "VIP"
+                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
+                            "$email • ACTIVE • $plan • Berakhir: $expiry"
+                        }
+                        adminVipRows = snapshot.documents.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val rawStatus = document.getString("membershipStatus") ?: "FREE"
+                            val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                            val isTestEntitlement = document.getBoolean("testMode") == true
+                            val status = if (rawStatus == "ACTIVE" &&
+                                (isTestEntitlement || (expiresAt > 0L && expiresAt <= now))
+                            ) "EXPIRED / INACTIVE" else rawStatus
+                            val plan = document.getString("membershipPlan") ?: "Standard"
+                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
+                            "$email • $status • $plan • Berakhir: $expiry"
+                        }
+                        adminTotalCount = snapshot.size()
+                        adminActiveCount = validActiveDocuments.size
+
                         if (firstMemberSnapshot) {
                             firstMemberSnapshot = false
                         } else if (snapshot.documentChanges.isNotEmpty()) {
