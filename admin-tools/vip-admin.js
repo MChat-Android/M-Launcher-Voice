@@ -22,18 +22,20 @@ const PLANS = {
 
 async function main() {
   const [command, value, ...rest] = process.argv.slice(2);
-  if (command === "set-admin") {
-    if (!value) throw new Error("Usage: node vip-admin.js set-admin <firebase-auth-uid>");
-    const user = await auth.getUser(value);
+  if (command === "set-admin" || command === "set-primary-admin") {
+    const user = command === "set-primary-admin"
+      ? await auth.getUserByEmail(PRIMARY_ADMIN_EMAIL)
+      : (value ? await auth.getUser(value) : null);
+    if (!user) throw new Error("Usage: node vip-admin.js set-admin <firebase-auth-uid> OR set-primary-admin");
     if ((user.email || "").trim().toLowerCase() !== PRIMARY_ADMIN_EMAIL) {
       throw new Error("Only " + PRIMARY_ADMIN_EMAIL + " may hold the M Asisten admin role.");
     }
-    await auth.setCustomUserClaims(value, { ...(user.customClaims || {}), admin: true });
+    await auth.setCustomUserClaims(user.uid, { ...(user.customClaims || {}), admin: true });
     let pageToken;
     do {
       const page = await auth.listUsers(1000, pageToken);
       for (const account of page.users) {
-        if (account.uid !== value && account.customClaims?.admin === true) {
+        if (account.uid !== user.uid && account.customClaims?.admin === true) {
           const claims = { ...(account.customClaims || {}) };
           delete claims.admin;
           await auth.setCustomUserClaims(account.uid, claims);
@@ -184,6 +186,7 @@ async function main() {
   }
   console.log("Commands:");
   console.log("  node vip-admin.js set-admin <uid>");
+  console.log("  node vip-admin.js set-primary-admin");
   console.log("  node vip-admin.js remove-admin <uid>");
   console.log("  node vip-admin.js grant-permanent <email>");
   console.log("  node vip-admin.js grant-temporary <email> <days: 1-30>");
