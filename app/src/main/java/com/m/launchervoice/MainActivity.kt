@@ -1977,26 +1977,11 @@ private fun MLauncherHome(
             );
 
             if (showPrivacyPolicy) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = if (isVipPlus) 10.dp else 0.dp,
-                        pressedElevation = if (isVipPlus) 14.dp else 0.dp
-                    ),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isVipPlus) premiumPanel else Color(0xFF102238)
-                    ),
-                    border = if (isVipPlus) androidx.compose.foundation.BorderStroke(1.dp, premiumBorder) else null
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            "KEBIJAKAN PRIVASI M ASISTEN",
-                            color = if (isVipPlus) premiumGold else Cyan,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(7.dp))
                         Text(
                             mAsistenUiText("Terakhir diperbarui: 27 November 2026", isEnglish),
                             color = Muted,
@@ -2054,7 +2039,6 @@ private fun MLauncherHome(
                             Divider(color = if (isVipPlus) premiumBorder.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f))
                         }
                     }
-                }
             }
 
 
