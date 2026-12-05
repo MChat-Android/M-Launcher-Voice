@@ -8,7 +8,7 @@
 - Payment request collection: `vip_payment_requests`
 - Membership is activated only after an administrator checks the actual SeaBank transfer and verifies the pending request.
 - The Android app does not automatically activate VIP from a customer-submitted reference or screenshot.
-- The app and trusted admin tool both validate the package and exact amount before granting membership.
+- The app and trusted admin tool both validate the permanent VIP package and exact amount before granting membership.
 - Test/simulation memberships are marked with `testMode: true` and are ignored by the paid membership listener.
 - Paid renewal extends from the later of the current valid expiry or the verification time. Permanent membership remains permanent.
 - Firestore rules are tested in CI. Deploying the rules to the live Firebase project is a separate, manual operation.
@@ -16,10 +16,8 @@
 ## Customer payment flow
 
 1. The customer signs in with a verified Google account.
-2. The customer selects one of the following packages:
-   - VIP Mingguan (7 hari): Rp15.000
-   - VIP Bulanan (30 hari): Rp29.000
-   - VIP Permanen: Rp499.000
+2. The customer selects the VIP Permanen package:
+   - VIP Permanen: harga normal Rp100.000, diskon 25%, harga akhir Rp75.000
 3. The app displays the SeaBank transfer destination and collects the payer name and transfer reference.
 4. The app creates a `PENDING_REVIEW` document in `vip_payment_requests`.
 5. The customer sees that VIP is not active while the request is pending.
