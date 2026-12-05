@@ -1538,25 +1538,50 @@ class FloatingVoiceService : Service() {
             return
         }
 
-        val text = normalizeEnglishCommand(command).lowercase(Locale("id", "ID"))
+        var text = normalizeEnglishCommand(command).lowercase(Locale("id", "ID"))
             .replace(Regex("[^\\p{L}\\p{N}+ ]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-            .removePrefix("tolong ").removePrefix("silakan ")
-            .removePrefix("please ").removePrefix("coba ")
-            .removePrefix("bisa ").removePrefix("mohon ")
-            // Pertahankan kata "buka" karena sejumlah perintah pengaturan
-            // menggunakan frasa lengkap untuk memilih halaman yang spesifik.
-            .removePrefix("open ").removePrefix("launch ")
-            .removePrefix("jalankan ").removePrefix("start ").trim()
-            // Padanan ucapan sehari-hari ke kata kerja yang dikenali mesin perintah.
-            .replace(Regex("\\b(nyalain|hidupin|idupin)\\b"), "nyalakan")
-            .replace(Regex("\\b(matiin|matikanlah|padamin)\\b"), "matikan")
-            .replace(Regex("\\b(aktifin)\\b"), "aktifkan")
-            .replace(Regex("\\b(besarin|gedein|kerasin)\\b"), "naikkan")
-            .replace(Regex("\\b(kecilin|pelanin|kecilkan)\\b"), "turunkan")
+
+        // Terima pembuka kalimat sopan/formal maupun percakapan sehari-hari.
+        // Pengulangan prefix ditangani agar "tolong bisa bukakan..." tetap dikenali.
+        val politePrefixes = listOf(
+            "tolong ", "mohon ", "silakan ", "silahkan ", "please ",
+            "coba ", "bisa ", "boleh ", "permisi ", "mas ", "pak "
+        )
+        while (true) {
+            val prefix = politePrefixes.firstOrNull { text.startsWith(it) } ?: break
+            text = text.removePrefix(prefix).trim()
+        }
+        // Partikel percakapan di akhir kalimat tidak mengubah maksud perintah.
+        val casualEndings = setOf("dong", "ya", "deh", "nih", "sih", "lah", "please")
+        while (true) {
+            val lastWord = text.substringAfterLast(' ', text)
+            if (lastWord !in casualEndings || text == lastWord) break
+            text = text.substringBeforeLast(' ').trim()
+        }
+
+        // Padanan bahasa gaul/sehari-hari dan bentuk formal ke kata kerja inti.
+        // Berlaku sebelum dispatcher agar konsisten pada seluruh kelompok fitur.
+        text = text
+            .replace(Regex("\\b(nyalain|hidupin|idupin|nyalakanlah)\\b"), "nyalakan")
+            .replace(Regex("\\b(matiin|matikanlah|padamin|padamkanlah)\\b"), "matikan")
+            .replace(Regex("\\b(nonaktifin|nonaktifkanlah)\\b"), "nonaktifkan")
+            .replace(Regex("\\b(aktifin|aktifkanlah)\\b"), "aktifkan")
+            .replace(Regex("\\b(bukain|bukakan|bukakanlah)\\b"), "buka")
+            .replace(Regex("\\b(naikin|besarin|gedein|kerasin|tinggiin)\\b"), "naikkan")
+            .replace(Regex("\\b(turunin|kecilin|pelanin|rendahin)\\b"), "turunkan")
             .replace(Regex("\\b(terangin|cerahkan)\\b"), "terang")
             .replace(Regex("\\b(gelapin|redupkan)\\b"), "redup")
+            .replace(Regex("\\b(liatin|lihatkanlah)\\b"), "lihat")
+            .replace(Regex("\\b(tampilin|tampilkanlah)\\b"), "tampilkan")
+            .replace(Regex("\\b(tunjukin|tunjukkanlah)\\b"), "tunjukkan")
+            .replace(Regex("\\b(cariin|carikanlah)\\b"), "cari")
+            .replace(Regex("\\b(periksain|periksalah)\\b"), "periksa")
+            .replace(Regex("\\b(batre|batere|batrei)\\b"), "baterai")
+            .replace(Regex("\\b(hape|handphone)\\b"), "hp")
+            .replace(Regex("\\s+"), " ")
+            .trim()
 
         // Alur navigasi resmi Google Maps: tujuan ditetapkan dahulu, lalu pengguna memilih moda.
         val navigationPrefs = getSharedPreferences("m_google_maps_navigation", MODE_PRIVATE)
