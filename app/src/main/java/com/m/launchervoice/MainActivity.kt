@@ -1296,9 +1296,12 @@ private fun MLauncherHome(
     var adminTotalCount by remember { mutableStateOf(0) }
     var adminPendingCount by remember { mutableStateOf(0) }
     var adminVerifiedCount by remember { mutableStateOf(0) }
+    var adminStandardCount by remember { mutableStateOf(0) }
+    var adminIntegrityStatus by remember { mutableStateOf("BAHAYA") }
     var adminVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminActiveVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminVerifiedVipRows by remember { mutableStateOf(listOf<String>()) }
+    var adminStandardRows by remember { mutableStateOf(listOf<String>()) }
     var adminPaymentRows by remember { mutableStateOf(listOf<String>()) }
     var adminAuditEvents by remember { mutableStateOf(listOf<String>()) }
     var expandedPrivacySection by remember { mutableStateOf<String?>(null) }
@@ -1380,8 +1383,43 @@ private fun MLauncherHome(
             val db = FirebaseFirestore.getInstance()
             var firstMemberSnapshot = true
             var firstPaymentSnapshot = true
+            var latestMemberDocuments: List<com.google.firebase.firestore.QueryDocumentSnapshot>? = null
+            var latestVerifiedPaymentOwners: Map<String, String>? = null
+            fun updateIntegrityStatus() {
+                val members = latestMemberDocuments
+                val verifiedPayments = latestVerifiedPaymentOwners
+                if (members == null || verifiedPayments == null) {
+                    adminIntegrityStatus = "BAHAYA"
+                    return
+                }
+                val nowForAudit = System.currentTimeMillis()
+                val activeForAudit = members.filter { document ->
+                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    document.getString("membershipStatus") == "ACTIVE" &&
+                        document.getBoolean("testMode") != true &&
+                        (expiry == 0L || expiry > nowForAudit)
+                }
+                val verifiedForAudit = activeForAudit.filter {
+                    !it.getString("verifiedPaymentRequestId").isNullOrBlank()
+                }
+                val allVerificationLinksMatch = verifiedForAudit.all { member ->
+                    val requestId = member.getString("verifiedPaymentRequestId").orEmpty()
+                    verifiedPayments[requestId] == member.id
+                }
+                adminIntegrityStatus = if (
+                    activeForAudit.size <= members.size &&
+                    verifiedForAudit.size <= activeForAudit.size &&
+                    allVerificationLinksMatch
+                ) "AMAN" else "BAHAYA"
+            }
             val memberRegistration = db.collection("vip_members")
                 .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) {
+                        adminIntegrityStatus = "BAHAYA"
+                    } else {
+                        latestMemberDocuments = snapshot.documents
+                        updateIntegrityStatus()
+                    }
                     if (error == null && snapshot != null) {
                         // Sinkronkan daftar dan angka secara langsung setiap ada akun
                         // baru, perubahan status VIP, atau perubahan masa berlaku.
@@ -1411,6 +1449,14 @@ private fun MLauncherHome(
                             "$email • TERVERIFIKASI • $plan • Berakhir: $expiry"
                         }
                         adminVerifiedCount = verifiedActiveDocuments.size
+                        val activeUids = validActiveDocuments.map { it.id }.toSet()
+                        val standardDocuments = snapshot.documents.filter { it.id !in activeUids }
+                        adminStandardCount = standardDocuments.size
+                        adminStandardRows = standardDocuments.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val rawStatus = document.getString("membershipStatus") ?: "STANDARD"
+                            "$email • PENGGUNA STANDAR • $rawStatus"
+                        }
                         adminVipRows = snapshot.documents.map { document ->
                             val email = document.getString("email").orEmpty().ifBlank { document.id }
                             val rawStatus = document.getString("membershipStatus") ?: "FREE"
@@ -1437,6 +1483,18 @@ private fun MLauncherHome(
                             adminAuditEvents = (events + adminAuditEvents).take(30)
                             adminUnreadCount += events.size
                         }
+                    }
+                }
+            val verifiedIntegrityRegistration = db.collection("vip_payment_requests")
+                .whereEqualTo("status", "VERIFIED")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) {
+                        adminIntegrityStatus = "BAHAYA"
+                    } else {
+                        latestVerifiedPaymentOwners = snapshot.documents.associate { document ->
+                            document.id to document.getString("uid").orEmpty()
+                        }
+                        updateIntegrityStatus()
                     }
                 }
             val paymentRegistration = db.collection("vip_payment_requests")
@@ -1468,6 +1526,7 @@ private fun MLauncherHome(
                 }
             onDispose {
                 memberRegistration.remove()
+                verifiedIntegrityRegistration.remove()
                 paymentRegistration.remove()
                 pendingPaymentRegistration.remove()
             }
@@ -1477,7 +1536,7 @@ private fun MLauncherHome(
     val refreshAdminDashboard: () -> Unit = {
         adminDashboardLoading = true
         val db = FirebaseFirestore.getInstance()
-        db.collection("vip_members").limit(500).get()
+        db.collection("vip_members").get()
             .addOnSuccessListener { snapshot ->
                 val now = System.currentTimeMillis()
                 val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
@@ -1503,6 +1562,14 @@ private fun MLauncherHome(
                     "$email • TERVERIFIKASI • $plan • Berakhir: $expiry"
                 }
                 adminVerifiedCount = verifiedActiveDocuments.size
+                val activeUids = validActiveDocuments.map { it.id }.toSet()
+                val standardDocuments = snapshot.documents.filter { it.id !in activeUids }
+                adminStandardCount = standardDocuments.size
+                adminStandardRows = standardDocuments.map { document ->
+                    val email = document.getString("email").orEmpty().ifBlank { document.id }
+                    val rawStatus = document.getString("membershipStatus") ?: "STANDARD"
+                    "$email • PENGGUNA STANDAR • $rawStatus"
+                }
                 adminVipRows = snapshot.documents.map { document ->
                     val email = document.getString("email").orEmpty().ifBlank { document.id }
                     val rawStatus = document.getString("membershipStatus") ?: "FREE"
@@ -2162,6 +2229,7 @@ private fun MLauncherHome(
                         var showActiveAccountsDialog by remember { mutableStateOf(false) }
                         var showAllAccountsDialog by remember { mutableStateOf(false) }
                         var showVerifiedAccountsDialog by remember { mutableStateOf(false) }
+                        var showStandardAccountsDialog by remember { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Card(Modifier.weight(1f).clickable { showActiveAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
                                 Column(Modifier.padding(10.dp)) {
@@ -2189,6 +2257,51 @@ private fun MLauncherHome(
                                     Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 23.sp, fontWeight = FontWeight.Black)
                                 }
                             }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Card(
+                                Modifier.weight(1f).clickable { showStandardAccountsDialog = true },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("PENGGUNA STANDAR", color = Muted, fontSize = 9.sp)
+                                    Text(adminStandardCount.toString(), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Card(
+                                Modifier.weight(1f),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (adminIntegrityStatus == "AMAN") Color(0xFF193A2C) else Color(0xFF4A1F24)
+                                )
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("STATUS SISTEM", color = Muted, fontSize = 9.sp)
+                                    Text(
+                                        adminIntegrityStatus,
+                                        color = if (adminIntegrityStatus == "AMAN") Color(0xFF7BE0A3) else Color(0xFFFF8585),
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                        if (showStandardAccountsDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showStandardAccountsDialog = false },
+                                title = { Text("DAFTAR PENGGUNA STANDAR", color = Cyan, fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        if (adminStandardRows.isEmpty()) Text("Belum ada pengguna Standar yang dimuat.", color = Muted, fontSize = 11.sp)
+                                        else adminStandardRows.forEach { item ->
+                                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = { OutlinedButton(onClick = { showStandardAccountsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
+                                containerColor = Panel
+                            )
                         }
                         if (showActiveAccountsDialog) {
                             AlertDialog(
