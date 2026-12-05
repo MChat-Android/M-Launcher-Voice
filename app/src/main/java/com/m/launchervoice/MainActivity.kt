@@ -2441,6 +2441,15 @@ private fun MLauncherHome(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(if (isEnglish) "Current selection: ${selectedVipPlan.replace("VIP+", "VIP")}" else "Pilihan saat ini: ${selectedVipPlan.replace("VIP+", "VIP")}", color = Color.White, fontSize = 11.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "sebagai dukungan untuk pengembang agar tetap bisa berkreasi dan mengembangkan fitur atau aplikasi baru.",
+                            color = Muted,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                        )
                         Spacer(Modifier.height(12.dp))
                         if (!showVipPaymentDetails) {
                             Button(
