@@ -1953,7 +1953,15 @@ private fun MLauncherHome(
                             Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                             Spacer(Modifier.height(5.dp))
                             Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(mAsistenUiText("VIP Permanen Rp75.000", isEnglish), color = Muted, fontSize = 11.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(mAsistenUiText("VIP PERMANEN", isEnglish), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Rp150.000", color = Muted, fontSize = 10.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                                Spacer(Modifier.width(8.dp))
+                                Text("DISKON 50%", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Text("Rp75.000", color = if (isVipPlus) premiumGold else Cyan, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            }
                         }
                         Text(mAsistenUiText("VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
                     }
@@ -2807,49 +2815,6 @@ private fun MLauncherHome(
                             }
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text(mAsistenUiText("PILIHAN PAKET", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(7.dp))
-                        listOf(
-                            Triple("VIP+ Permanen", "Rp150.000", "Rp75.000")
-                        ).forEach { (plan, originalPrice, price) ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .clickable { selectedVipPlan = plan },
-                                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
-                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
-                ),
-                colors = CardDefaults.cardColors(
-                                    containerColor = if (selectedVipPlan == plan) Color(0xFF164354) else Color(0xFF172B42)
-                                ),
-                                border = if (selectedVipPlan == plan) androidx.compose.foundation.BorderStroke(1.dp, Cyan) else null,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(plan.replace("VIP+", "VIP"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.weight(1f))
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            originalPrice,
-                                            color = Muted,
-                                            fontSize = 9.sp,
-                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
-                                        )
-                                        Text("DISKON 50%", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                        Text(price, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(if (isEnglish) "Current selection: ${selectedVipPlan.replace("VIP+", "VIP")}" else "Pilihan saat ini: ${selectedVipPlan.replace("VIP+", "VIP")}", color = Color.White, fontSize = 11.sp)
-                        Spacer(Modifier.height(10.dp))
                         Text(
                             "sebagai dukungan untuk pengembang agar tetap bisa berkreasi dan mengembangkan fitur atau aplikasi baru.",
                             color = Muted,
