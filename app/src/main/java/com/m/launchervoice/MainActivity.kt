@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -723,6 +722,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+            .edit().putBoolean("app_in_foreground", true).apply()
         val filter = android.content.IntentFilter().apply {
             addAction("com.m.launchervoice.VOICE_MESSAGE")
             addAction(FloatingVoiceService.ACTION_WIDGET_ACTIVE)
@@ -742,6 +743,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+            .edit().putBoolean("app_in_foreground", false).apply()
         try {
             unregisterReceiver(voiceMessageReceiver)
         } catch (_: Exception) {}
@@ -750,6 +753,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
+            .edit()
+            .putInt("process_pid", android.os.Process.myPid())
+            .putBoolean("app_in_foreground", false)
+            .putBoolean("admin_panel_open", false)
+            .apply()
         MAsistenNotifications.createChannels(this)
         MobileAds.initialize(this) {
             runOnUiThread { loadStandardInterstitial() }
@@ -1315,35 +1324,12 @@ private fun MLauncherHome(
     val isVipPlus = vipMembershipStatus.startsWith("VIP")
     val isPermanentVip = isVipPlus && vipMembershipPlan.contains("permanen", ignoreCase = true)
     val notificationContext = LocalContext.current
-    var adminFloatingTitle by remember { mutableStateOf("") }
-    var adminFloatingMessage by remember { mutableStateOf("") }
-    var adminIntegrityFingerprint by remember { mutableStateOf<String?>(null) }
-    var adminTts by remember { mutableStateOf<TextToSpeech?>(null) }
-
-    fun showAdminFloatingAlert(title: String, message: String, spokenMessage: String) {
-        adminFloatingTitle = title
-        adminFloatingMessage = message
-        adminTts?.speak(
-            spokenMessage,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "m_asisten_admin_alert_${System.currentTimeMillis()}"
-        )
-    }
-
-    DisposableEffect(notificationContext) {
-        val engine = TextToSpeech(notificationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                adminTts?.setLanguage(Locale("id", "ID"))
-                adminTts?.setSpeechRate(0.95f)
-            }
-        }
-        adminTts = engine
-        onDispose {
-            engine.stop()
-            engine.shutdown()
-            adminTts = null
-        }
+    DisposableEffect(notificationContext, showAdminPanel) {
+        notificationContext.getSharedPreferences("m_asisten_admin_push", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("admin_panel_open", showAdminPanel)
+            .apply()
+        onDispose { }
     }
 
     // Pantau perubahan status VIP dan pembayaran akun ini selama beranda terbuka.
@@ -1476,41 +1462,6 @@ private fun MLauncherHome(
                     matchedVerifiedUids.size == expectedVerifiedCount
                 ) "AMAN" else "BAHAYA"
 
-                // Snapshot lengkap pertama menjadi patokan; peringatan hanya untuk perubahan sesudahnya.
-                val currentFingerprint = buildString {
-                    append(adminIntegrityStatus)
-                    append("|")
-                    append(adminActiveMismatchNames.sorted().joinToString(","))
-                    append("|")
-                    append(adminVerifiedMismatchNames.sorted().joinToString(","))
-                }
-                val previousFingerprint = adminIntegrityFingerprint
-                if (previousFingerprint == null) {
-                    adminIntegrityFingerprint = currentFingerprint
-                } else if (previousFingerprint != currentFingerprint) {
-                    adminIntegrityFingerprint = currentFingerprint
-                    val previousStatus = previousFingerprint.substringBefore("|")
-                    val mismatchNames = (adminActiveMismatchNames + adminVerifiedMismatchNames)
-                        .toList().sorted()
-                    if (adminIntegrityStatus == "BAHAYA") {
-                        val detail = mismatchNames.take(5).joinToString(", ").ifBlank {
-                            "jumlah VIP aktif dan pembayaran terverifikasi tidak sesuai"
-                        }
-                        val extra = if (mismatchNames.size > 5) " dan akun lainnya" else ""
-                        val message = "Ada ketidaksesuaian data VIP: $detail$extra. Silakan periksa akun yang ditandai merah pada menu Admin."
-                        showAdminFloatingAlert(
-                            "PERINGATAN STATUS SISTEM",
-                            message,
-                            "Halo Tuan, ada ketidaksesuaian data VIP. $detail$extra. Silakan periksa akun yang ditandai merah pada menu Admin."
-                        )
-                    } else if (previousStatus != "AMAN") {
-                        showAdminFloatingAlert(
-                            "STATUS SISTEM KEMBALI AMAN",
-                            "Pemeriksaan terbaru menunjukkan data VIP dan pembayaran sudah sesuai.",
-                            "Halo Tuan, status sistem kembali aman. Data VIP dan pembayaran sudah sesuai."
-                        )
-                    }
-                }
             }
             val memberRegistration = db.collection("vip_members")
                 .addSnapshotListener { snapshot, error ->
@@ -1617,29 +1568,10 @@ private fun MLauncherHome(
                         val newCount = snapshot.size()
                         val oldCount = previousPendingCount
                         adminPendingCount = newCount
-                        if (oldCount == null) {
-                            // Jangan mengumumkan transaksi lama saat admin baru membuka aplikasi.
+                        if (oldCount == null || newCount != oldCount) {
+                            // Perubahan hanya memperbarui angka dashboard.
+                            // Notifikasi latar belakang dikirim oleh FCM, bukan dari layar ini.
                             previousPendingCount = newCount
-                        } else if (newCount != oldCount) {
-                            previousPendingCount = newCount
-                            if (newCount > oldCount) {
-                                val added = newCount - oldCount
-                                val noun = if (added == 1) "transaksi" else "transaksi"
-                                val message = "Ada $added $noun masuk yang masih menunggu untuk diproses. Total saat ini $newCount transaksi."
-                                showAdminFloatingAlert(
-                                    "TRANSAKSI MENUNGGU",
-                                    message,
-                                    "Halo Tuan, ada $added $noun masuk yang masih menunggu untuk diproses. Total saat ini $newCount transaksi."
-                                )
-                            } else {
-                                val completed = oldCount - newCount
-                                val message = "Jumlah transaksi menunggu berkurang $completed. Tersisa $newCount transaksi yang perlu diperiksa."
-                                showAdminFloatingAlert(
-                                    "PEMBARUAN TRANSAKSI MENUNGGU",
-                                    message,
-                                    "Halo Tuan, jumlah transaksi menunggu berkurang $completed. Tersisa $newCount transaksi yang perlu diperiksa."
-                                )
-                            }
                         }
                     }
                 }
@@ -2688,57 +2620,6 @@ private fun MLauncherHome(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
                     ) {
                         Text("TUTUP PANEL ADMIN", fontWeight = FontWeight.Bold)
-                    }
-                }
-            )
-        }
-        if (adminFloatingMessage.isNotBlank() && isAdminAccount) {
-            AlertDialog(
-                onDismissRequest = {
-                    adminFloatingTitle = ""
-                    adminFloatingMessage = ""
-                },
-                containerColor = Color(0xFF172B42),
-                title = {
-                    Text(
-                        adminFloatingTitle,
-                        color = Color(0xFFFFC66D),
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp
-                    )
-                },
-                text = {
-                    Text(
-                        adminFloatingMessage,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            adminFloatingTitle = ""
-                            adminFloatingMessage = ""
-                            showAdminPanel = true
-                            refreshAdminDashboard()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFFC66D),
-                            contentColor = Color(0xFF241A08)
-                        )
-                    ) {
-                        Text("BUKA MENU ADMIN", fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            adminFloatingTitle = ""
-                            adminFloatingMessage = ""
-                        }
-                    ) {
-                        Text("TUTUP", color = Color.White)
                     }
                 }
             )
