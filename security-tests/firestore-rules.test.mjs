@@ -49,7 +49,12 @@ try {
     email_verified: true
   }).firestore();
   const admin = env.authenticatedContext("admin", {
-    email: "admin@example.com",
+    email: "m.suara.pintar@gmail.com",
+    email_verified: true,
+    admin: true
+  }).firestore();
+  const otherAdmin = env.authenticatedContext("other-admin", {
+    email: "someone@example.com",
     email_verified: true,
     admin: true
   }).firestore();
@@ -111,7 +116,11 @@ try {
   await allow("anggota dapat membaca status VIP+ miliknya", getDoc(doc(alice, "vip_members/alice")));
   await deny("anggota tidak dapat membaca status VIP+ pengguna lain", getDoc(doc(bob, "vip_members/alice")));
   await deny("pengunjung tanpa login tidak dapat membaca profil VIP+", getDoc(doc(guest, "vip_members/alice")));
-  await allow("admin dapat membaca profil VIP+", getDoc(doc(admin, "vip_members/alice")));
+  await allow("admin utama dapat membaca profil VIP+", getDoc(doc(admin, "vip_members/alice")));
+  await deny("akun lain dengan custom claim admin tidak dapat membaca profil VIP+", getDoc(doc(otherAdmin, "vip_members/alice")));
+  await deny("akun lain dengan custom claim admin tidak dapat memuat antrean pembayaran", getDocs(query(
+    collection(otherAdmin, "vip_payment_requests"), where("status", "==", "PENDING_REVIEW")
+  )));
   await deny("pengguna biasa tidak dapat mengubah status VIP+", updateDoc(doc(alice, "vip_members/alice"), {
     membershipStatus: "FREE",
     updatedAt: serverTimestamp()
@@ -125,9 +134,12 @@ try {
     updatedAt: serverTimestamp(),
     membershipStatus: "ACTIVE"
   }));
-  await allow("admin dapat mengubah status VIP+ dengan claim admin", updateDoc(doc(admin, "vip_members/alice"), {
+  await allow("admin utama dapat mengubah status VIP+", updateDoc(doc(admin, "vip_members/alice"), {
     membershipStatus: "FREE",
     updatedAt: serverTimestamp()
+  }));
+  await deny("akun lain dengan custom claim admin tidak dapat mengubah status VIP+", updateDoc(doc(otherAdmin, "vip_members/alice"), {
+    membershipStatus: "FREE", updatedAt: serverTimestamp()
   }));
 
   const requestRef = doc(collection(alice, "vip_payment_requests"));
@@ -243,7 +255,7 @@ try {
   bobOldBatch.set(doc(bob, "vip_payment_pending/bob"), {
     uid: "bob", requestId: bobOldRef.id, createdAt: serverTimestamp()
   });
-  await deny("paket permanen dengan nominal lama Rp499.000 ditolak", bobOldBatch.commit());
+  await deny("harga coret Rp150.000 bukan nominal transfer dan ditolak", bobOldBatch.commit());
   await deny("admin tidak dapat menulis metadata simulasi ke hak VIP pelanggan", updateDoc(doc(admin, "vip_members/alice"), {
     membershipStatus: "ACTIVE",
     membershipPlan: "VIP+ Permanen",
