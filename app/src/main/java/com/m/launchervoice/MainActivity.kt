@@ -1098,7 +1098,7 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "PANEL ADMIN VIP" to "VIP ADMIN PANEL",
         "Cocokkan pembayaran dengan mutasi SeaBank secara manual sebelum verifikasi." to "Manually match the payment with the SeaBank transaction record before approval.",
         "SIMULASI MASA AKTIF VIP" to "VIP MEMBERSHIP PERIOD SIMULATION",
-        "Uji hitungan 3 paket secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun." to "Test the duration calculations for 3 plans locally. This does not create a transaction, change Firestore, or activate an account.",
+        "Uji masa aktif VIP Permanen secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun." to "Test the duration calculations for 3 plans locally. This does not create a transaction, change Firestore, or activate an account.",
         "UJI HITUNG SEMUA PAKET" to "TEST ALL PLAN CALCULATIONS",
         "VERIFIKASI" to "APPROVE",
         "TOLAK" to "REJECT",
@@ -1259,7 +1259,7 @@ private fun MLauncherHome(
     val isEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
     var showVipPlus by remember { mutableStateOf(false) }
     var showVipPaymentDetails by remember { mutableStateOf(false) }
-    var selectedVipPlan by remember { mutableStateOf("VIP+ Bulanan (30 hari)") }
+    var selectedVipPlan by remember { mutableStateOf("VIP+ Permanen") }
     var payerName by remember { mutableStateOf("") }
     var transferReference by remember { mutableStateOf("") }
     var paymentSubmitting by remember { mutableStateOf(false) }
@@ -2106,9 +2106,7 @@ private fun MLauncherHome(
                                                     val nowMillis = System.currentTimeMillis()
                                                     val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
                                                     val packages = listOf(
-                                                        "VIP+ Mingguan • 7 hari" to 7,
-                                                        "VIP+ Bulanan • 30 hari" to 30,
-                                                        "VIP+ Permanen" to -1
+                                                        "VIP Permanen" to -1
                                                     )
                                                     simulationMessage = buildString {
                                                         append("Waktu mulai simulasi: ")
@@ -2188,9 +2186,7 @@ private fun MLauncherHome(
                                                             check(!transferReference.equals("test", ignoreCase = true)) { "Referensi TEST tidak boleh diverifikasi sebagai pembayaran asli." }
                                                             val amount = req.getLong("amountIdr") ?: 0L
                                                             val days = when (plan) {
-                                                                "VIP+ Mingguan (7 hari)" -> if (amount == 15000L) 7 else 0
-                                                                "VIP+ Bulanan (30 hari)" -> if (amount == 29000L) 30 else 0
-                                                                "VIP+ Permanen" -> if (amount == 499000L) -1 else 0
+                                                                "VIP+ Permanen" -> if (amount == 75000L) -1 else 0
                                                                 else -> 0
                                                             }
                                                             check(days != 0) { "Paket dan nominal tidak cocok." }
@@ -2406,9 +2402,7 @@ private fun MLauncherHome(
                         Text(mAsistenUiText("PILIHAN PAKET", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         listOf(
-                            Triple("VIP+ Mingguan (7 hari)", "Rp20.000", "Rp15.000"),
-                            Triple("VIP+ Bulanan (30 hari)", "Rp60.000", "Rp29.000"),
-                            Triple("VIP+ Permanen", "Rp720.000", "Rp499.000")
+                            Triple("VIP+ Permanen", "Rp100.000", "Rp75.000")
                         ).forEach { (plan, originalPrice, price) ->
                             Card(
                                 modifier = Modifier
@@ -2439,6 +2433,7 @@ private fun MLauncherHome(
                                             fontSize = 9.sp,
                                             textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
                                         )
+                                        Text("DISKON 25%", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         Text(price, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                                     }
                                 }
@@ -2563,12 +2558,7 @@ private fun MLauncherHome(
                                 } else if (paymentSubmitting) {
                                     // Abaikan ketukan berulang saat permintaan sedang dikirim.
                                 } else {
-                                    val amount = when (selectedVipPlan) {
-                                        "VIP+ Mingguan (7 hari)" -> 15000
-                                        "VIP+ Bulanan (30 hari)" -> 29000
-                                        "VIP+ Permanen" -> 499000
-                                        else -> 499000
-                                    }
+                                    val amount = 75000
                                     paymentSubmitting = true
                                     paymentSubmitMessage = "Mengirim konfirmasi..."
                                     val request = hashMapOf<String, Any>(
