@@ -15,7 +15,7 @@ import org.json.JSONArray
 
 /** Checks official GitHub Releases and installs a signed APK through Android. */
 object MAsistenInAppUpdater {
-    private const val RELEASE_API = "https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases?per_page=20"
+    private const val RELEASE_API = "https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases?per_page=100"
     private const val APK_NAME = "masisten.apk"
     private const val APK_MIME = "application/vnd.android.package-archive"
     private const val PREFS = "m_asisten_in_app_update"
@@ -72,11 +72,13 @@ object MAsistenInAppUpdater {
                 }
                 val installedName = installedInfo.versionName.orEmpty()
 
-                // GitHub mengurutkan daftar rilis dari yang terbaru. Terima stable maupun
-                // pre-release, tetapi hanya pilih rilis yang benar-benar memiliki APK.
+                // Jangan mengandalkan urutan API GitHub: stable dan pre-release dapat
+                // tercampur. Pilih kode versi Android paling tinggi dari seluruh rilis
+                // yang memiliki masisten.apk, agar build terbaru tidak terlewat.
                 var selectedVersion = ""
                 var selectedUrl: String? = null
                 var selectedCode: Int? = null
+                var highestVersionCode = Long.MIN_VALUE
                 for (index in 0 until releases.length()) {
                     val release = releases.optJSONObject(index) ?: continue
                     if (release.optBoolean("draft", true)) continue
@@ -96,10 +98,14 @@ object MAsistenInAppUpdater {
                     val body = release.optString("body")
                     val codeFromBody = Regex("(?im)^Kode versi:\\s*(\\d+)\\s*$")
                         .find(body)?.groupValues?.get(1)?.toIntOrNull()
-                    selectedVersion = tag
-                    selectedUrl = candidateUrl
-                    selectedCode = codeFromBody
-                    break
+                    val candidateCode = codeFromBody ?: tag.substringAfterLast('-').toIntOrNull()
+                    val priority = candidateCode?.toLong() ?: 0L
+                    if (selectedUrl == null || priority > highestVersionCode) {
+                        selectedVersion = tag
+                        selectedUrl = candidateUrl
+                        selectedCode = candidateCode
+                        highestVersionCode = priority
+                    }
                 }
 
                 val latest = selectedVersion
@@ -118,7 +124,12 @@ object MAsistenInAppUpdater {
                 enqueueDownload(context, downloadUrl, latest)
                 onMain(context, onStatus, "Mengunduh versi $latest. Tunggu notifikasi unduhan selesai.")
             } catch (error: Exception) {
-                onMain(context, onStatus, error.message?.takeIf { it.isNotBlank() } ?: "Pemeriksaan pembaruan gagal. Periksa koneksi internet.")
+                val message = if (error is java.io.IOException) {
+                    "Koneksi internet terputus saat memeriksa pembaruan. Sambungkan kembali lalu tekan UPDATE."
+                } else {
+                    error.message?.takeIf { it.isNotBlank() } ?: "Pemeriksaan pembaruan gagal. Periksa koneksi internet."
+                }
+                onMain(context, onStatus, message)
             } finally {
                 connection?.disconnect()
             }
@@ -169,7 +180,15 @@ object MAsistenInAppUpdater {
                 DownloadManager.STATUS_PENDING,
                 DownloadManager.STATUS_RUNNING,
                 DownloadManager.STATUS_PAUSED -> {
-                    onStatus("Unduhan pembaruan masih berlangsung. Tunggu hingga selesai.")
+                    val reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                    val reason = if (reasonIndex >= 0) cursor.getInt(reasonIndex) else 0
+                    val message = if (reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK ||
+                        reason == DownloadManager.PAUSED_WAITING_TO_RETRY) {
+                        "Unduhan pembaruan masih berlangsung. Jaringan terputus; unduhan akan dilanjutkan otomatis setelah internet kembali."
+                    } else {
+                        "Unduhan pembaruan masih berlangsung. Tunggu hingga selesai."
+                    }
+                    onStatus(message)
                     return true
                 }
                 DownloadManager.STATUS_SUCCESSFUL -> {
