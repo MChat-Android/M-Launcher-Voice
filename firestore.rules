@@ -24,7 +24,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return request.auth != null && request.auth.token.admin == true;
+      return request.auth != null && request.auth.token.get('admin', false) == true;
     }
 
     function validVipPlan(plan, amount) {
@@ -86,9 +86,7 @@ service cloud.firestore {
         && request.resource.data.requestId is string
         && request.resource.data.requestId.size() >= 10
         && request.resource.data.requestId.size() <= 128
-        && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/vip_payment_requests/$(request.resource.data.requestId)).data.uid == userId
-        && getAfter(/databases/$(database)/documents/vip_payment_requests/$(request.resource.data.requestId)).data.status == 'PENDING_REVIEW';
+        && request.resource.data.createdAt == request.time;
       allow update: if false;
       allow delete: if isAdmin();
     }
