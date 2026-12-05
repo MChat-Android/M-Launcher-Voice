@@ -1531,8 +1531,11 @@ private fun MLauncherHome(
                                 refreshAdminDashboard()
                             },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Cyan),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                            border = androidx.compose.foundation.BorderStroke(1.dp, premiumGold),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = premiumGold,
+                                contentColor = Color(0xFF241A08)
+                            )
                         ) {
                             Text("ADMIN", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         }
@@ -2037,7 +2040,7 @@ private fun MLauncherHome(
             Spacer(Modifier.height(8.dp))
             Text(
                 "M Asisten",
-                color = Cyan,
+                color = if (isVipPlus) premiumGold else Cyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
