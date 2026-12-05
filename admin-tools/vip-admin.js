@@ -121,7 +121,7 @@ async function main() {
         return;
       }
       const transferReference = String(payment.transferReference || "").trim();
-      if (/(^|[-_\\s])TEST($|[-_\\s])/i.test(transferReference)) {
+      if (/(^|[-_\s])TEST($|[-_\s])/i.test(transferReference)) {
         throw new Error("Test transfer references cannot be verified as real payments.");
       }
       const plan = PLANS[payment.plan];
