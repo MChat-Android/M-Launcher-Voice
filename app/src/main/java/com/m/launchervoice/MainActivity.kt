@@ -457,6 +457,7 @@ class MainActivity : ComponentActivity() {
                 val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)
                 val token = account.idToken
                 if (token.isNullOrBlank()) {
+                    isGoogleSignInLoading = false
                     message = "Token Google tidak tersedia. Periksa konfigurasi OAuth Firebase."
                 } else {
                     FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null))
@@ -530,6 +531,7 @@ class MainActivity : ComponentActivity() {
         }
         val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail().requestIdToken(getString(id)).build()
+        isGoogleSignInLoading = true
         try {
             googleSignInLauncher.launch(GoogleSignIn.getClient(this, options).signInIntent)
         } catch (err: Exception) {
