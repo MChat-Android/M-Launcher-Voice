@@ -201,10 +201,7 @@ class FloatingVoiceService : Service() {
                     showMessage("Siaga suara dijeda selama panggilan.", speak = false)
                 } else if (!callActive && callAudioSuspended) {
                     callAudioSuspended = false
-                    resetVipIdleTimeout()
-                    acquireVipWakeLock()
-                    showMessage("Panggilan berakhir. Siaga Hallo M aktif kembali.", speak = false)
-                    resumeVipWakeWordListening(1500L)
+                    showMessage("Panggilan berakhir. Ketuk widget VIP untuk memberi perintah.", speak = false)
                 }
                 handler.postDelayed(this, 1000L)
             }
@@ -332,16 +329,8 @@ class FloatingVoiceService : Service() {
         }
 
         createOverlay()
-        if (vipMode) {
-            // Setelah widget berhasil diaktifkan, langsung tunggu kata pemicu.
-            // Pengguna tidak perlu mengetuk ikon mikrofon terlebih dahulu.
-            handler.postDelayed({
-                if (serviceInitialized && vipMode && !listening) {
-                    awaitingWakeWord = true
-                    startVoiceRecognition()
-                }
-            }, 900L)
-        }
+        // VIP kini memakai pola satu ketukan untuk satu perintah seperti Standard.
+        // Tidak ada pengenalan suara otomatis saat widget baru diaktifkan.
     }
 
     private fun acquireVipWakeLock() {
@@ -743,10 +732,9 @@ class FloatingVoiceService : Service() {
                             if (vipGreetingPending && vipMode) {
                                 vipGreetingPending = false
                                 if (textToSpeechReady) {
-                                    speakTextThenListen("Silakan berikan perintah.")
+                                    speakTextThenListen("Hallo kakak, apakah perlu bantuan?")
                                 } else {
-                                    showMessage("Text-to-speech tidak tersedia. Silakan periksa paket suara perangkat.")
-                                    startVoiceRecognition()
+                                    showMessage("Text-to-speech tidak tersedia. Ketuk widget untuk mencoba lagi.")
                                 }
                             }
                         }
@@ -764,25 +752,36 @@ class FloatingVoiceService : Service() {
 
     private fun handleWidgetTap() {
         if (vipMode) {
-            // Ketukan mengaktifkan kembali standby VIP dan memulai ulang hitung 10 menit.
-            resetVipIdleTimeout()
-            acquireVipWakeLock()
-            // Pulihkan recognizer, termasuk setelah standby otomatis berhenti.
-            try { speechRecognizer?.cancel() } catch (_: Exception) {}
-            try { speechRecognizer?.destroy() } catch (_: Exception) {}
-            speechRecognizer = null
-            listening = false
-            awaitingWakeWord = true
-            vipCommandSessionActive = false
-            textToSpeech?.stop()
-            handler.postDelayed({
-                if (vipMode && serviceInitialized && !listening) {
-                    startVoiceRecognition()
-                }
-            }, 250L)
+            beginVipManualListening()
         } else {
             // Standar: langsung dengarkan satu perintah tanpa sapaan suara.
             beginManualListening()
+        }
+    }
+
+    private fun beginVipManualListening() {
+        // VIP: satu ketukan = satu sapaan dan satu sesi perintah.
+        if (listening || !serviceInitialized || !vipMode || callAudioSuspended) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastStandardTapAt < 650L) return
+        lastStandardTapAt = now
+
+        resetVipIdleTimeout()
+        acquireVipWakeLock()
+        try { speechRecognizer?.cancel() } catch (_: Exception) {}
+        try { speechRecognizer?.destroy() } catch (_: Exception) {}
+        speechRecognizer = null
+        listening = false
+        awaitingWakeWord = false
+        vipCommandSessionActive = false
+        vipGreetingPending = false
+        textToSpeech?.stop()
+
+        if (textToSpeechReady && textToSpeech != null) {
+            speakTextThenListen("Hallo kakak, apakah perlu bantuan?")
+        } else {
+            vipGreetingPending = true
+            showMessage("Menyiapkan sapaan suara...", speak = false)
         }
     }
 
@@ -813,8 +812,7 @@ class FloatingVoiceService : Service() {
             return
         }
         vipGreetingPending = false
-        // Kata pemicu "Hallo M" berasal dari pengguna, bukan suara sapaan aplikasi.
-        speakTextThenListen("Silahkan ucapkan perintah.")
+        speakTextThenListen("Hallo kakak, apakah perlu bantuan?")
     }
 
     private fun speakTextThenListen(message: String) {
@@ -987,36 +985,7 @@ class FloatingVoiceService : Service() {
                         if (speechRecognizer !== recognizer) return
                         listening = false
                         scheduleRecognitionBeepRestore()
-                        val wasWaitingForWakeWord = awaitingWakeWord
-                        if (vipMode && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                            val retryDelay = when (error) {
-                                SpeechRecognizer.ERROR_AUDIO -> 1800L
-                                SpeechRecognizer.ERROR_NETWORK,
-                                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
-                                SpeechRecognizer.ERROR_NO_MATCH,
-                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 1300L
-                                else -> 1800L
-                            }
-
-                            if (wasWaitingForWakeWord) {
-                                // Error saat standby: tetap menunggu kata pemicu.
-                                awaitingWakeWord = true
-                                showMessage("Menunggu panggilan Hallo M...", speak = false)
-                                resumeVipWakeWordListening(retryDelay)
-                            } else {
-                                // Error setelah sapaan: tetap pada tahap mendengarkan perintah.
-                                // Jangan memaksa pengguna mengucapkan Hallo M untuk kedua kalinya.
-                                awaitingWakeWord = false
-                                showMessage("Tidak terdengar perintah. Silakan ucapkan perintah.", speak = false)
-                                handler.postDelayed({
-                                    if (vipMode && serviceInitialized && !listening && !awaitingWakeWord) {
-                                        startVoiceRecognition()
-                                    }
-                                }, retryDelay)
-                            }
-                            return
-                        }
-
+                        // Satu sesi selesai saat terjadi error; ketukan berikutnya memulai sesi baru.
                         awaitingWakeWord = false
                         val detail = when (error) {
                             SpeechRecognizer.ERROR_AUDIO -> "Masalah pada input mikrofon. Coba tutup aplikasi lain yang memakai mikrofon."
@@ -1036,36 +1005,19 @@ class FloatingVoiceService : Service() {
                         if (speechRecognizer !== recognizer) return
                         listening = false
                         scheduleRecognitionBeepRestore()
-                        val wasAwaitingWakeWord = awaitingWakeWord
-                        val candidates = results?.getStringArrayList(
+                        val words = results?.getStringArrayList(
                             SpeechRecognizer.RESULTS_RECOGNITION
-                        ).orEmpty().filter { it.isNotBlank() }
-                        val words = candidates.firstOrNull()
+                        )?.firstOrNull { it.isNotBlank() }
 
-                        if (wasAwaitingWakeWord) {
-                            if (candidates.any { isWakeWord(it) }) {
-                                resetVipIdleTimeout()
-                                vipCommandSessionActive = true
-                                awaitingWakeWord = false
-                                showMessage("Hallo M terdeteksi. Mode perintah suara aktif.", speak = false)
-                                speakWakeWordResponse()
-                            } else {
-                                awaitingWakeWord = true
-                                showMessage("Menunggu panggilan Hallo M...", speak = false)
-                                scheduleWakeWordListening(700L)
-                            }
-                            return
-                        }
-
+                        // Standard dan VIP sama-sama hanya memproses satu perintah per ketukan.
                         awaitingWakeWord = false
                         if (!words.isNullOrBlank()) {
-                            resetVipIdleTimeout()
+                            if (vipMode) resetVipIdleTimeout()
                             showMessage("Perintah: $words", speak = false)
                             executeCommand(words)
                         } else {
                             showMessage("Perintah tidak dikenali. Ketuk widget untuk mencoba lagi.")
                         }
-                        if (vipMode) resumeVipWakeWordListening(2200L)
                     }
 
                     override fun onPartialResults(partialResults: android.os.Bundle?) {
