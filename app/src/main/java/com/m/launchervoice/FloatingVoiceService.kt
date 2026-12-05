@@ -1535,6 +1535,10 @@ class FloatingVoiceService : Service() {
             text == "buka aplikasi whatsapp" || text == "bukakan wa" ||
             text == "bukakan whatsapp" || text == "jalankan whatsapp"
         if (requestsWhatsApp) {
+            if (!vipMode) {
+                showMessage("Membuka WhatsApp dan chat kontak tersedia pada paket VIP.")
+                return
+            }
             when (openAppByName("WhatsApp")) {
                 AppOpenResult.OPENED -> showMessage("WhatsApp dibuka.")
                 AppOpenResult.NOT_FOUND -> showMessage("WhatsApp tidak ditemukan. Pastikan aplikasinya terpasang.")
