@@ -189,7 +189,6 @@ class FloatingVoiceService : Service() {
                 if (callActive && !callAudioSuspended) {
                     callAudioSuspended = true
                     cancelVipIdleTimeout()
-                    wakeWordRestartRunnable?.let { handler.removeCallbacks(it) }
                     try { speechRecognizer?.cancel() } catch (_: Exception) {}
                     try { speechRecognizer?.destroy() } catch (_: Exception) {}
                     speechRecognizer = null
@@ -803,18 +802,6 @@ class FloatingVoiceService : Service() {
         startVoiceRecognition()
     }
 
-    private fun speakAndListen() {
-        if (listening) return
-        awaitingWakeWord = false
-        if (!textToSpeechReady || textToSpeech == null) {
-            vipGreetingPending = true
-            showMessage("Menyiapkan sapaan suara...")
-            return
-        }
-        vipGreetingPending = false
-        speakTextThenListen("Hallo kakak, apakah perlu bantuan?")
-    }
-
     private fun speakTextThenListen(message: String) {
         val engine = textToSpeech
         if (textToSpeechReady && engine != null) {
@@ -859,40 +846,6 @@ class FloatingVoiceService : Service() {
             showMessage(message)
             startVoiceRecognition()
         }
-    }
-
-    private fun speakWakeWordResponse() {
-        awaitingWakeWord = false
-        speakTextThenListen("Silahkan ucapkan perintah.")
-    }
-
-    private fun isWakeWord(text: String): Boolean {
-        val words = text.lowercase(Locale("id", "ID"))
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .split(" ")
-            .filter { it.isNotBlank() }
-
-        if (words.size !in 2..4) return false
-        val wakeAliases = setOf("halo", "hallo", "hello", "helo")
-        val nameAliases = setOf("m", "em", "emm")
-        // Speech Services kadang menulis "M" sebagai "em" atau sedikit
-        // mengubah ejaan kata Hallo. Tetap wajib mendeteksi kedua unsur.
-        val wakeIndex = words.indexOfFirst { it in wakeAliases }
-        if (wakeIndex < 0) return false
-        return words.indices.any { index ->
-            index > wakeIndex && index - wakeIndex <= 2 && words[index] in nameAliases
-        }
-    }
-
-    private fun scheduleWakeWordListening(delayMs: Long = 800L) {
-        handler.postDelayed({
-            if (!listening) {
-                awaitingWakeWord = true
-                startVoiceRecognition()
-            }
-        }, delayMs)
     }
 
     // Tahan STREAM_SYSTEM tetap senyap selama SpeechRecognizer aktif.
@@ -1066,7 +1019,6 @@ class FloatingVoiceService : Service() {
             listening = false
             restoreRecognitionStartBeep()
             showMessage("Mesin pengenal suara tidak dapat dimulai: ${error.localizedMessage ?: "periksa layanan Google Speech Services"}.")
-            if (vipMode && awaitingWakeWord) resumeVipWakeWordListening(3000L)
         }
     }
     private fun localizeVoiceMessage(message: String): String {
@@ -1415,22 +1367,7 @@ class FloatingVoiceService : Service() {
             .filter { it.isNotBlank() }
 
         if (sequenceParts.size > 1) {
-            if (!vipMode) {
-                showMessage("Mode Standar hanya menerima satu perintah setiap ketukan widget. Ketuk kembali untuk perintah berikutnya.")
-                return
-            }
-            if (sequenceParts.size > 3) {
-                showMessage("Maksimal tiga perintah dalam satu ucapan. Silakan bagi menjadi beberapa ucapan.")
-                return
-            }
-
-            showMessage("Menjalankan ${sequenceParts.size} perintah secara berurutan.")
-            sequenceParts.forEachIndexed { index, part ->
-                handler.postDelayed({
-                    showMessage("Menjalankan perintah ${index + 1} dari ${sequenceParts.size}.", speak = false)
-                    executeCommand(part)
-                }, index * 1800L)
-            }
+            showMessage("Satu ketukan widget hanya menerima satu perintah. Silakan ketuk kembali untuk perintah berikutnya.")
             return
         }
 
@@ -4126,32 +4063,6 @@ class FloatingVoiceService : Service() {
         }
     }
 
-    // Setelah aplikasi tujuan dibuka, VIP+ kembali menunggu kata pemicu secara otomatis.
-    // Service foreground tetap menjadi pemilik siklus pengenalan suara.
-    private var wakeWordRestartRunnable: Runnable? = null
-
-    private fun resumeVipWakeWordListening(delayMs: Long = 1800L) {
-        if (!vipMode || !serviceInitialized) return
-        if (callAudioSuspended || isCallAudioActive()) {
-            callAudioSuspended = true
-            return
-        }
-        wakeWordRestartRunnable?.let { handler.removeCallbacks(it) }
-        val restart = Runnable {
-            if (vipMode && serviceInitialized) {
-                // Reset recognizer lama agar sesi offline berulang tidak tertahan dalam status BUSY.
-                try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                try { speechRecognizer?.destroy() } catch (_: Exception) {}
-                speechRecognizer = null
-                listening = false
-                awaitingWakeWord = !vipCommandSessionActive
-                startVoiceRecognition()
-            }
-        }
-        wakeWordRestartRunnable = restart
-        handler.postDelayed(restart, delayMs)
-    }
-
     private fun launchVipApp(intent: Intent) {
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null) {
@@ -4163,7 +4074,6 @@ class FloatingVoiceService : Service() {
             try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
-                resumeVipWakeWordListening()
             } catch (_: Exception) {
                 showMessage("Aplikasi tidak dapat dibuka")
             }
@@ -4219,7 +4129,6 @@ class FloatingVoiceService : Service() {
 
             if (targetPackage == packageName || isBuiltInSystemApp(targetPackage)) {
                 startActivity(intent)
-                resumeVipWakeWordListening()
             } else {
                 launchVipApp(intent)
             }
