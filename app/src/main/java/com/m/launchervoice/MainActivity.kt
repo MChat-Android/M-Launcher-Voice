@@ -1258,6 +1258,7 @@ private fun MLauncherHome(
 ) {
     val isEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
     var showVipPlus by remember { mutableStateOf(false) }
+    var showVipBenefits by remember { mutableStateOf(false) }
     var showVipPaymentDetails by remember { mutableStateOf(false) }
     var selectedVipPlan by remember { mutableStateOf("VIP+ Permanen") }
     var payerName by remember { mutableStateOf("") }
@@ -2375,27 +2376,50 @@ private fun MLauncherHome(
                             }
                         }
                         Spacer(Modifier.height(15.dp))
-                        Text(mAsistenUiText("KEUNTUNGAN VIP", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        listOf(
-                            "Latar layar beranda VIP dengan tampilan khusus",
-                            "Sapaan dan panduan suara khusus VIP saat widget digunakan",
-                            "Perintah suara untuk membuka aplikasi apa pun yang terpasang; penggunaan di dalam aplikasi tetap manual",
-                            "Widget mengambang dengan pilihan desain ikon premium",
-                            "Kendali Wi-Fi dan Bluetooth",
-                            "Kendali hotspot dan tethering",
-                            "Pengaturan volume suara",
-                            "Pengaturan kecerahan layar",
-                            "Membuka Pengaturan ponsel",
-                            "Layanan berbasis kecerdasan buatan khusus VIP"
-                        ).forEach { benefit ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(mAsistenUiText("✓", isEnglish), color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                                Spacer(Modifier.width(8.dp))
-                                Text(benefit, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showVipBenefits = !showVipBenefits }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                mAsistenUiText("KEUNTUNGAN VIP", isEnglish),
+                                color = Cyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                if (showVipBenefits) "−" else "+",
+                                color = Cyan,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (showVipBenefits) {
+                            Spacer(Modifier.height(4.dp))
+                            listOf(
+                                "Latar layar beranda VIP dengan tampilan khusus",
+                                "Sapaan dan panduan suara khusus VIP saat widget digunakan",
+                                "Perintah suara untuk membuka aplikasi apa pun yang terpasang; penggunaan di dalam aplikasi tetap manual",
+                                "Widget mengambang dengan pilihan desain ikon premium",
+                                "Kendali Wi-Fi dan Bluetooth",
+                                "Kendali hotspot dan tethering",
+                                "Pengaturan volume suara",
+                                "Pengaturan kecerahan layar",
+                                "Membuka Pengaturan ponsel",
+                                "Layanan berbasis kecerdasan buatan khusus VIP"
+                            ).forEach { benefit ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(mAsistenUiText("✓", isEnglish), color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(benefit, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                                }
                             }
                         }
                         Spacer(Modifier.height(14.dp))
