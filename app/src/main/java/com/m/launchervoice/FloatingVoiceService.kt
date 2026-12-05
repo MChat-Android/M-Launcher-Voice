@@ -66,7 +66,6 @@ class FloatingVoiceService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
     private var lastStandardTapAt = 0L
-    private var awaitingWakeWord = true
     private var vipWakeLock: android.os.PowerManager.WakeLock? = null
     private var callAudioMonitorRunnable: Runnable? = null
     private var callAudioSuspended = false
@@ -162,7 +161,6 @@ class FloatingVoiceService : Service() {
             try { speechRecognizer?.destroy() } catch (_: Exception) {}
             speechRecognizer = null
             listening = false
-            awaitingWakeWord = true
             vipStandbyExpired = true
             releaseVipWakeLock()
             showMessage(
@@ -190,7 +188,6 @@ class FloatingVoiceService : Service() {
                     try { speechRecognizer?.destroy() } catch (_: Exception) {}
                     speechRecognizer = null
                     listening = false
-                    awaitingWakeWord = true
                     vipGreetingPending = false
                     try { textToSpeech?.stop() } catch (_: Exception) {}
                     showMessage("Siaga suara dijeda selama panggilan.", speak = false)
@@ -360,7 +357,6 @@ class FloatingVoiceService : Service() {
         try { speechRecognizer?.destroy() } catch (_: Exception) {}
         speechRecognizer = null
         listening = false
-        awaitingWakeWord = true
         try { textToSpeech?.stop() } catch (_: Exception) {}
         try { textToSpeech?.shutdown() } catch (_: Exception) {}
         textToSpeech = null
@@ -767,7 +763,6 @@ class FloatingVoiceService : Service() {
         try { speechRecognizer?.destroy() } catch (_: Exception) {}
         speechRecognizer = null
         listening = false
-        awaitingWakeWord = false
         vipGreetingPending = false
         textToSpeech?.stop()
 
@@ -788,8 +783,6 @@ class FloatingVoiceService : Service() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastStandardTapAt < 650L) return
         lastStandardTapAt = now
-
-        awaitingWakeWord = false
         textToSpeech?.stop()
 
         // startVoiceRecognition() sendiri membersihkan recognizer lama sebelum
@@ -811,7 +804,6 @@ class FloatingVoiceService : Service() {
                                 if (vipMode && serviceInitialized) {
                                     // Mulai sesi mikrofon segera setelah audio sapaan benar-benar selesai.
                                     // Prioritas antrean depan mengurangi jeda akibat antrean UI lain.
-                                    awaitingWakeWord = false
                                     startVoiceRecognition()
                                 }
                             }
@@ -820,7 +812,6 @@ class FloatingVoiceService : Service() {
                         override fun onError(id: String?) {
                             if (id == utteranceId) handler.postAtFrontOfQueue {
                                 if (vipMode && serviceInitialized) {
-                                    awaitingWakeWord = false
                                     startVoiceRecognition()
                                 }
                             }
@@ -911,11 +902,7 @@ class FloatingVoiceService : Service() {
             recognizer.setRecognitionListener(
                 object : RecognitionListener {
                     override fun onReadyForSpeech(params: android.os.Bundle?) {
-                        showMessage(
-                            if (awaitingWakeWord) "Menunggu panggilan Hallo M..."
-                            else "Mendengarkan perintah...",
-                            speak = false
-                        )
+                        showMessage("Mendengarkan perintah...", speak = false)
                     }
 
                     override fun onBeginningOfSpeech() {
@@ -934,7 +921,6 @@ class FloatingVoiceService : Service() {
                         listening = false
                         scheduleRecognitionBeepRestore()
                         // Satu sesi selesai saat terjadi error; ketukan berikutnya memulai sesi baru.
-                        awaitingWakeWord = false
                         val detail = when (error) {
                             SpeechRecognizer.ERROR_AUDIO -> "Masalah pada input mikrofon. Coba tutup aplikasi lain yang memakai mikrofon."
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Izin mikrofon belum diberikan."
@@ -958,7 +944,6 @@ class FloatingVoiceService : Service() {
                         )?.firstOrNull { it.isNotBlank() }
 
                         // Standard dan VIP sama-sama hanya memproses satu perintah per ketukan.
-                        awaitingWakeWord = false
                         if (!words.isNullOrBlank()) {
                             if (vipMode) resetVipIdleTimeout()
                             showMessage("Perintah: $words", speak = false)
@@ -972,7 +957,7 @@ class FloatingVoiceService : Service() {
                         val words = partialResults?.getStringArrayList(
                             SpeechRecognizer.RESULTS_RECOGNITION
                         )?.firstOrNull()
-                        if (!words.isNullOrBlank() && !awaitingWakeWord) {
+                        if (!words.isNullOrBlank()) {
                             showMessage(words, speak = false)
                         }
                     }
