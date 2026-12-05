@@ -3692,6 +3692,13 @@ class FloatingVoiceService : Service() {
         if (
             text.contains("posisi saya") ||
             text.contains("lokasi saya") ||
+            text.contains("posisi sendiri") ||
+            text.contains("lokasi sendiri") ||
+            text.contains("buka posisi") ||
+            text.contains("buka lokasi") ||
+            text.contains("tampilkan posisi") ||
+            text.contains("tampilkan lokasi") ||
+            text.contains("lihat posisi saya") ||
             text.contains("di mana saya") ||
             text.contains("dimana saya") ||
             text.contains("saya ada di mana") ||
@@ -3701,9 +3708,8 @@ class FloatingVoiceService : Service() {
             text.contains("my location") ||
             text.contains("where am i")
         ) {
-            val openInMaps = text.contains("maps") || text.contains("google maps") ||
-                text.contains("peta")
-            getCurrentUserLocation(openInMaps)
+            // Perintah posisi diri selalu membuka titik koordinat di aplikasi peta.
+            getCurrentUserLocation(openInMaps = true)
             return
         }
 
@@ -4407,6 +4413,25 @@ class FloatingVoiceService : Service() {
         }
 
         timeout = Runnable { finish(bestLocation) }
+
+        // Dahulukan lokasi terakhir yang masih segar agar tidak menunggu GPS mulai dari nol.
+        val recentLocation = try {
+            providers.mapNotNull { provider ->
+                @Suppress("DEPRECATION")
+                locationManager.getLastKnownLocation(provider)
+            }.filter {
+                System.currentTimeMillis() - it.time <= 120_000L
+            }.maxByOrNull { it.time }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+        if (recentLocation != null) {
+            finish(recentLocation)
+            return
+        }
+
         providers.forEach { provider ->
             try {
                 @Suppress("DEPRECATION")
