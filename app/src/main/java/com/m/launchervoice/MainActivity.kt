@@ -343,6 +343,7 @@ class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMess
         val user = FirebaseAuth.getInstance().currentUser ?: return
         user.getIdToken(true).addOnSuccessListener { result ->
             if (result.claims["admin"] == true &&
+                user.email.equals("m.suara.pintar@gmail.com", ignoreCase = true) &&
                 FirebaseAuth.getInstance().currentUser?.uid == user.uid &&
                 !signOutPending()
             ) {
@@ -357,6 +358,7 @@ class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMess
         val user = FirebaseAuth.getInstance().currentUser ?: return
         user.getIdToken(true).addOnSuccessListener { result ->
             if (result.claims["admin"] != true ||
+                !user.email.equals("m.suara.pintar@gmail.com", ignoreCase = true) ||
                 FirebaseAuth.getInstance().currentUser?.uid != user.uid ||
                 signOutPending()
             ) return@addOnSuccessListener
@@ -562,7 +564,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshAdminClaim(user: com.google.firebase.auth.FirebaseUser) {
         user.getIdToken(true)
             .addOnSuccessListener { token ->
-                isAdminAccount = token.claims["admin"] == true
+                isAdminAccount = token.claims["admin"] == true && user.email.equals("m.suara.pintar@gmail.com", ignoreCase = true)
                 if (isAdminAccount) {
                     VipEntitlementCache.save(this, user.uid, true, 0L, true)
                     vipMembershipStatus = "VIP+ AKTIF • ADMIN"
@@ -589,7 +591,7 @@ class MainActivity : ComponentActivity() {
         FirebaseMessaging.getInstance().token
             .addOnSuccessListener { token ->
                 user.getIdToken(true).addOnSuccessListener { result ->
-                    if (result.claims["admin"] == true && FirebaseAuth.getInstance().currentUser?.uid == user.uid) {
+                    if (result.claims["admin"] == true && user.email.equals("m.suara.pintar@gmail.com", ignoreCase = true) && FirebaseAuth.getInstance().currentUser?.uid == user.uid) {
                         getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
                             .edit().putBoolean("signout_pending", false).apply()
                         val data = hashMapOf<String, Any>(
@@ -617,7 +619,7 @@ class MainActivity : ComponentActivity() {
 
         user.getIdToken(true)
             .addOnSuccessListener { token ->
-                val admin = token.claims["admin"] == true
+                val admin = token.claims["admin"] == true && user.email.equals("m.suara.pintar@gmail.com", ignoreCase = true)
                 isAdminAccount = admin
                 if (admin) {
                     // Hak VIP+ admin berasal dari Custom Claims, tidak dari dokumen pembayaran.
@@ -2454,7 +2456,7 @@ private fun MLauncherHome(
                         Text(mAsistenUiText("PILIHAN PAKET", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         listOf(
-                            Triple("VIP+ Permanen", "Rp100.000", "Rp75.000")
+                            Triple("VIP+ Permanen", "Rp150.000", "Rp75.000")
                         ).forEach { (plan, originalPrice, price) ->
                             Card(
                                 modifier = Modifier
@@ -2485,7 +2487,7 @@ private fun MLauncherHome(
                                             fontSize = 9.sp,
                                             textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
                                         )
-                                        Text("DISKON 25%", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        Text("DISKON 50%", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         Text(price, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                                     }
                                 }
