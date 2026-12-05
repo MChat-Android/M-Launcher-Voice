@@ -2317,57 +2317,90 @@ private fun MLauncherHome(
                         var showAllAccountsDialog by remember { mutableStateOf(false) }
                         var showVerifiedAccountsDialog by remember { mutableStateOf(false) }
                         var showStandardAccountsDialog by remember { mutableStateOf(false) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Card(Modifier.weight(1f).clickable { showActiveAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("VIP AKTIF", color = Muted, fontSize = 9.sp)
-                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                                }
-                            }
-                            Card(Modifier.weight(1f).clickable { showAllAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("TOTAL AKUN", color = Muted, fontSize = 9.sp)
-                                    Text(adminTotalCount.toString(), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515))) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("MENUNGGU", color = Muted, fontSize = 9.sp)
-                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 23.sp, fontWeight = FontWeight.Black)
-                                }
-                            }
-                            Card(Modifier.weight(1f).clickable { showVerifiedAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF193A2C))) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("VIP TERVERIFIKASI", color = Muted, fontSize = 9.sp)
-                                    Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 23.sp, fontWeight = FontWeight.Black)
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Card(
-                                Modifier.weight(1f).clickable { showStandardAccountsDialog = true },
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))
+                                modifier = Modifier.wrapContentSize().clickable { showActiveAccountsDialog = true },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
+                                shape = RoundedCornerShape(50)
                             ) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("PENGGUNA STANDAR", color = Muted, fontSize = 9.sp)
-                                    Text(adminStandardCount.toString(), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("VIP AKTIF", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminActiveCount.toString(), color = Cyan, fontSize = 21.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
+                            Spacer(Modifier.width(8.dp))
                             Card(
-                                Modifier.weight(1f),
+                                modifier = Modifier.wrapContentSize().clickable { showAllAccountsDialog = true },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("TOTAL AKUN", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminTotalCount.toString(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Normal)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Card(
+                                modifier = Modifier.wrapContentSize(),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515)),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("MENUNGGU", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 21.sp, fontWeight = FontWeight.Normal)
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Card(
+                                modifier = Modifier.wrapContentSize().clickable { showVerifiedAccountsDialog = true },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF193A2C)),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("VIP TERVERIFIKASI", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 21.sp, fontWeight = FontWeight.Normal)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Card(
+                                modifier = Modifier.wrapContentSize().clickable { showStandardAccountsDialog = true },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("PENGGUNA STANDAR", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
+                                    Text(adminStandardCount.toString(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Normal)
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Card(
+                                modifier = Modifier.wrapContentSize(),
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (adminIntegrityStatus == "AMAN") Color(0xFF176B36) else Color(0xFF9E1B32)
-                                )
+                                ),
+                                shape = RoundedCornerShape(50)
                             ) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("STATUS SISTEM", color = Muted, fontSize = 9.sp)
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("STATUS SISTEM", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
                                     Text(
                                         adminIntegrityStatus,
                                         color = Color.White,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Black
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
