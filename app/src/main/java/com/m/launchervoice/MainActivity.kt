@@ -2317,11 +2317,15 @@ private fun MLauncherHome(
                         var showAllAccountsDialog by remember { mutableStateOf(false) }
                         var showVerifiedAccountsDialog by remember { mutableStateOf(false) }
                         var showStandardAccountsDialog by remember { mutableStateOf(false) }
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Card(
                                 modifier = Modifier.wrapContentSize().clickable { showActiveAccountsDialog = true },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
@@ -2332,7 +2336,11 @@ private fun MLauncherHome(
                                     Text(adminActiveCount.toString(), color = Cyan, fontSize = 21.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Card(
                                 modifier = Modifier.wrapContentSize().clickable { showAllAccountsDialog = true },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
@@ -2343,12 +2351,11 @@ private fun MLauncherHome(
                                     Text(adminTotalCount.toString(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Card(
                                 modifier = Modifier.wrapContentSize(),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515)),
@@ -2359,7 +2366,11 @@ private fun MLauncherHome(
                                     Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 21.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Card(
                                 modifier = Modifier.wrapContentSize().clickable { showVerifiedAccountsDialog = true },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF193A2C)),
@@ -2370,12 +2381,11 @@ private fun MLauncherHome(
                                     Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 21.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Card(
                                 modifier = Modifier.wrapContentSize().clickable { showStandardAccountsDialog = true },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42)),
@@ -2386,7 +2396,11 @@ private fun MLauncherHome(
                                     Text(adminStandardCount.toString(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Normal)
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                             Card(
                                 modifier = Modifier.wrapContentSize(),
                                 colors = CardDefaults.cardColors(
@@ -2396,13 +2410,9 @@ private fun MLauncherHome(
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("STATUS SISTEM", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Normal)
-                                    Text(
-                                        adminIntegrityStatus,
-                                        color = Color.White,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Normal
-                                    )
+                                    Text(adminIntegrityStatus, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Normal)
                                 }
+                            }
                             }
                         }
                         if (showStandardAccountsDialog) {
