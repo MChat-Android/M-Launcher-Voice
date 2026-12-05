@@ -2105,7 +2105,7 @@ private fun MLauncherHome(
                                 onDismissRequest = { showActiveAccountsDialog = false },
                                 title = { Text("DAFTAR VIP AKTIF", color = Cyan, fontWeight = FontWeight.Bold) },
                                 text = {
-                                    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.58f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                         val activeRows = adminVipRows.filter { it.contains("• ACTIVE •") }
                                         if (activeRows.isEmpty()) Text("Belum ada akun VIP aktif yang dimuat.", color = Muted, fontSize = 11.sp)
                                         else activeRows.forEach { item ->
@@ -2124,7 +2124,7 @@ private fun MLauncherHome(
                                 onDismissRequest = { showAllAccountsDialog = false },
                                 title = { Text("DAFTAR TOTAL AKUN", color = Cyan, fontWeight = FontWeight.Bold) },
                                 text = {
-                                    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.58f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                         if (adminVipRows.isEmpty()) Text("Belum ada data akun yang dimuat.", color = Muted, fontSize = 11.sp)
                                         else adminVipRows.forEach { item ->
                                             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
