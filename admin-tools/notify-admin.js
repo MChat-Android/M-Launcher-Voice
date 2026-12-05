@@ -5,6 +5,9 @@
 // only from the repository secret and is never written to the workspace.
 const { initializeApp, cert } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
+const { getAuth } = require("firebase-admin/auth");
+
+const PRIMARY_ADMIN_EMAIL = "m.suara.pintar@gmail.com";
 const { getMessaging } = require("firebase-admin/messaging");
 
 function init() {
@@ -64,10 +67,12 @@ async function sendOnce(eventId, type, title, body, sourceId) {
   if (!claim.claimed) return false;
 
   try {
-    const devices = await db().collection("admin_devices").get();
-    const tokens = devices.docs
-      .map(doc => ({ id: doc.id, token: doc.get("token") }))
-      .filter(item => typeof item.token === "string" && item.token.length >= 20);
+    const primaryAdmin = await getAuth().getUserByEmail(PRIMARY_ADMIN_EMAIL);
+    const primaryDevice = await db().collection("admin_devices").doc(primaryAdmin.uid).get();
+    const token = primaryDevice.exists ? primaryDevice.get("token") : null;
+    const tokens = typeof token === "string" && token.length >= 20
+      ? [{ id: primaryAdmin.uid, token }]
+      : [];
 
     if (!tokens.length) {
       throw new Error("No registered admin device. Sign in using the admin account and allow notifications.");
