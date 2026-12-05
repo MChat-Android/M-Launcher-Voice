@@ -1507,6 +1507,29 @@ private fun MLauncherHome(
         val heroImageSize = (maxWidth * 0.46f).coerceIn(128.dp, 176.dp)
         val contentWidth = maxWidth.coerceAtMost(600.dp)
 
+        // Wallpaper khusus VIP; mode Standard tetap menggunakan latar bawaan.
+        if (isVipPlus) {
+            Image(
+                painter = painterResource(id = R.drawable.vip_wallpaper),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.58f),
+                                Color.Black.copy(alpha = 0.42f),
+                                Color.Black.copy(alpha = 0.62f)
+                            )
+                        )
+                    )
+            )
+        }
+
         Column(
             modifier = Modifier
                 .width(contentWidth)
