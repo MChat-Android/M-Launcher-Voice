@@ -11,11 +11,11 @@ import android.provider.Settings
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import org.json.JSONObject
+import org.json.JSONArray
 
 /** Checks official GitHub Releases and installs a signed APK through Android. */
 object MAsistenInAppUpdater {
-    private const val RELEASE_API = "https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases/latest"
+    private const val RELEASE_API = "https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases?per_page=20"
     private const val APK_NAME = "masisten.apk"
     private const val APK_MIME = "application/vnd.android.package-archive"
     private const val PREFS = "m_asisten_in_app_update"
@@ -61,15 +61,7 @@ object MAsistenInAppUpdater {
                 if (code != HttpURLConnection.HTTP_OK) {
                     throw IllegalStateException(if (code == 404) "Belum ada pembaruan resmi yang diterbitkan." else "GitHub tidak dapat diperiksa (HTTP $code).")
                 }
-                val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) {
-                    throw IllegalStateException("Belum ada pembaruan stabil yang tersedia.")
-                }
-                val latest = release.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-                if (latest.isBlank()) throw IllegalStateException("Nomor versi pembaruan tidak valid.")
-                val releaseBody = release.optString("body")
-                val releaseCode = Regex("(?im)^Kode versi:\\s*(\\d+)\\s*$")
-                    .find(releaseBody)?.groupValues?.get(1)?.toIntOrNull()
+                val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
                 @Suppress("DEPRECATION")
                 val installedInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -79,8 +71,42 @@ object MAsistenInAppUpdater {
                     installedInfo.versionCode.toLong()
                 }
                 val installedName = installedInfo.versionName.orEmpty()
-                val isNewer = if (releaseCode != null) {
-                    releaseCode.toLong() > installedCode
+
+                // GitHub mengurutkan daftar rilis dari yang terbaru. Terima stable maupun
+                // pre-release, tetapi hanya pilih rilis yang benar-benar memiliki APK.
+                var selectedVersion = ""
+                var selectedUrl: String? = null
+                var selectedCode: Int? = null
+                for (index in 0 until releases.length()) {
+                    val release = releases.optJSONObject(index) ?: continue
+                    if (release.optBoolean("draft", true)) continue
+                    val tag = release.optString("tag_name").trim().removePrefix("v").removePrefix("V")
+                    if (tag.isBlank()) continue
+                    val assets = release.optJSONArray("assets") ?: continue
+                    var candidateUrl: String? = null
+                    for (assetIndex in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(assetIndex) ?: continue
+                        if (asset.optString("name") == APK_NAME) {
+                            candidateUrl = asset.optString("browser_download_url")
+                                .takeIf { it.startsWith("https://") }
+                            break
+                        }
+                    }
+                    if (candidateUrl == null) continue
+                    val body = release.optString("body")
+                    val codeFromBody = Regex("(?im)^Kode versi:\\s*(\\d+)\\s*$")
+                        .find(body)?.groupValues?.get(1)?.toIntOrNull()
+                    selectedVersion = tag
+                    selectedUrl = candidateUrl
+                    selectedCode = codeFromBody
+                    break
+                }
+
+                val latest = selectedVersion
+                val downloadUrl = selectedUrl
+                    ?: throw IllegalStateException("Belum ada APK pembaruan yang diterbitkan.")
+                val isNewer = if (selectedCode != null) {
+                    selectedCode.toLong() > installedCode
                 } else {
                     compareVersions(latest, installedName) > 0
                 }
@@ -88,16 +114,6 @@ object MAsistenInAppUpdater {
                     onMain(context, onStatus, "M Asisten sudah menggunakan versi terbaru.")
                     return@execute
                 }
-                val assets = release.optJSONArray("assets") ?: throw IllegalStateException("Berkas pembaruan tidak ditemukan.")
-                var apkUrl: String? = null
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    if (asset.optString("name") == APK_NAME) {
-                        apkUrl = asset.optString("browser_download_url").takeIf { it.startsWith("https://") }
-                        break
-                    }
-                }
-                val downloadUrl = apkUrl ?: throw IllegalStateException("Berkas $APK_NAME belum tersedia pada rilis terbaru.")
                 onMain(context, onStatus, "Versi $latest ditemukan. Mengunduh APK...")
                 enqueueDownload(context, downloadUrl, latest)
                 onMain(context, onStatus, "Mengunduh versi $latest. Tunggu notifikasi unduhan selesai.")
