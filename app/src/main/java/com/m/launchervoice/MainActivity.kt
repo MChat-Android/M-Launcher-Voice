@@ -1387,10 +1387,12 @@ private fun MLauncherHome(
             var firstPaymentSnapshot = true
             var latestMemberDocuments: List<com.google.firebase.firestore.DocumentSnapshot>? = null
             var latestVerifiedPaymentOwners: Map<String, String>? = null
+            var latestVerifiedPaymentEmails: Map<String, String>? = null
             fun updateIntegrityStatus() {
                 val members = latestMemberDocuments
                 val verifiedPayments = latestVerifiedPaymentOwners
-                if (members == null || verifiedPayments == null) {
+                val verifiedPaymentEmails = latestVerifiedPaymentEmails
+                if (members == null || verifiedPayments == null || verifiedPaymentEmails == null) {
                     adminIntegrityStatus = "BAHAYA"
                     return
                 }
@@ -1424,12 +1426,12 @@ private fun MLauncherHome(
                             member !in activeForAudit ||
                             member.getString("verifiedPaymentRequestId").orEmpty() !in requestIdsByUid[uid].orEmpty()
                     }
-                    .map { uid -> memberByUid[uid]?.let { nameFor(it) } ?: uid }
+                    .map { uid -> memberByUid[uid]?.let { nameFor(it) } ?: verifiedPaymentEmails[uid].orEmpty().ifBlank { uid } }
                     .toSet()
                 val formatterForAudit = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
                 adminVerifiedVipRows = verifiedUids.map { uid ->
                     val member = memberByUid[uid]
-                    val displayName = member?.let { nameFor(it) } ?: uid
+                    val displayName = member?.let { nameFor(it) } ?: verifiedPaymentEmails[uid].orEmpty().ifBlank { uid }
                     val plan = member?.getString("membershipPlan") ?: "VIP"
                     val expiry = member?.getTimestamp("expiresAt")?.toDate()?.let { formatterForAudit.format(it) } ?: "Tidak ditemukan di VIP aktif"
                     "$displayName • TERVERIFIKASI • $plan • Berakhir: $expiry"
@@ -1514,6 +1516,9 @@ private fun MLauncherHome(
                         latestVerifiedPaymentOwners = snapshot.documents.associate { document ->
                             document.id to document.getString("uid").orEmpty()
                         }
+                        latestVerifiedPaymentEmails = snapshot.documents
+                            .filter { it.getString("uid").orEmpty().isNotBlank() }
+                            .associate { document -> document.getString("uid").orEmpty() to document.getString("email").orEmpty() }
                         updateIntegrityStatus()
                     }
                 }
