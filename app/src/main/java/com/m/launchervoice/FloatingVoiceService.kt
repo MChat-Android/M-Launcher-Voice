@@ -3009,6 +3009,46 @@ class FloatingVoiceService : Service() {
             return
         }
 
+        // Pencarian tempat terdekat dibuka sebagai hasil pencarian Google Maps.
+        // Google Maps menggunakan lokasi perangkat saat ini untuk menafsirkan "terdekat".
+        val nearbyRequest = text.contains("terdekat") ||
+            text.contains("di sekitar saya") ||
+            text.contains("di dekat saya") ||
+            text.contains("near me") ||
+            text.contains("nearby")
+        if (nearbyRequest) {
+            val nearbyQuery = text
+                .replace(
+                    Regex("^(?:tolong\\s+)?(?:carikan|cari|temukan|buka|tampilkan|tunjukkan|kasih tahu)\\s+"),
+                    ""
+                )
+                .replace(Regex("\\s+(?:di sekitar saya|di dekat saya|near me|nearby)$"), "")
+                .trim()
+            if (nearbyQuery.isNotBlank() && nearbyQuery !in setOf("terdekat", "nearby", "near me")) {
+                val query = Uri.encode(nearbyQuery)
+                val mapsSearchIntent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    startActivity(mapsSearchIntent)
+                    showMessage("Mencari $nearbyQuery di sekitar lokasi Anda melalui Google Maps.")
+                } catch (_: Exception) {
+                    val geoIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("geo:0,0?q=$query")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        startActivity(geoIntent)
+                        showMessage("Membuka pencarian $nearbyQuery di aplikasi peta.")
+                    } catch (_: Exception) {
+                        showMessage("Aplikasi peta tidak dapat dibuka. Pastikan Google Maps tersedia.")
+                    }
+                }
+                return
+            }
+        }
+
         if (text.contains("peta") || text.contains("maps") ||
             text.contains("navigasi") || text.contains("google map") ||
             text.startsWith("arah ") || text.startsWith("rute ") ||
