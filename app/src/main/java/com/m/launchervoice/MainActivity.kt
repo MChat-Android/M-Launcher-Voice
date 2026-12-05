@@ -1676,17 +1676,16 @@ private fun MLauncherHome(
                 ) {
                     Text(mAsistenUiText("MULAI GUNAKAN ASISTEN", isEnglish), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                     Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = onActivate,
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        shape = RoundedCornerShape(17.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isVipPlus) premiumGold else Cyan,
-                            contentColor = Navy
-                        )
-                    ) {
-                        Text(mAsistenUiText("🎙   AKTIFKAN WIDGET", isEnglish), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.vip_aktifkan_widget),
+                        contentDescription = mAsistenUiText("AKTIFKAN WIDGET", isEnglish),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .clickable(onClick = onActivate),
+                        contentScale = ContentScale.FillBounds
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text(message, color = if (message.contains("diaktifkan")) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
                 }
@@ -1723,17 +1722,16 @@ private fun MLauncherHome(
                         Text(mAsistenUiText("VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = { showVipPlus = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isVipPlus) premiumGold else Cyan,
-                            contentColor = Navy
-                        ),
-                        shape = RoundedCornerShape(13.dp)
-                    ) {
-                        Text(mAsistenUiText("LIHAT PAKET VIP", isEnglish), fontWeight = FontWeight.ExtraBold)
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.vip_paket),
+                        contentDescription = mAsistenUiText("LIHAT PAKET VIP", isEnglish),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .clickable { showVipPlus = true },
+                        contentScale = ContentScale.FillBounds
+                    )
                 }
             }
 
