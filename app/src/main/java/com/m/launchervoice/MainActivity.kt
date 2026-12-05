@@ -1973,7 +1973,10 @@ private fun MLauncherHome(
                             .fillMaxWidth()
                             .height(64.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .clickable { showVipPlus = true },
+                            .clickable {
+                                showVipPlus = true
+                                showVipPaymentDetails = true
+                            },
                         contentScale = ContentScale.FillBounds
                     )
                 }
