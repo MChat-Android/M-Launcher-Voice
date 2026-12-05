@@ -2260,7 +2260,7 @@ private fun MLauncherHome(
                                                             val req = tx.get(ref)
                                                             check(req.exists() && req.getString("status") == "PENDING_REVIEW") { "Permintaan sudah diproses." }
                                                             val paymentUid = req.getString("uid") ?: error("UID pelanggan tidak valid.")
-                                                            tx.delete(db.collection("vip_payment_pending").document(paymentUid))
+                                                            tx.delete(FirebaseFirestore.getInstance().collection("vip_payment_pending").document(paymentUid))
                                                             tx.update(ref, mapOf("status" to "REJECTED", "adminUid" to operator.uid, "reviewedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "adminNote" to "Pembayaran ditolak oleh admin."))
                                                             null
                                                         }.addOnSuccessListener { adminBusy = false; adminItems = adminItems.filterNot { it.first == id }; adminMessage = "Permintaan ditolak." }
