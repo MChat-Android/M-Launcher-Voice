@@ -11,11 +11,11 @@ import android.provider.Settings
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import org.json.JSONArray
+import org.json.JSONObject
 
 /** Checks official GitHub Releases and installs a signed APK through Android. */
 object MAsistenInAppUpdater {
-    private const val RELEASE_API = "https://api.github.com/repos/MChat-Android/M-Launcher-Voice/releases?per_page=100"
+    private const val UPDATE_MANIFEST = "https://raw.githubusercontent.com/MChat-Android/M-Launcher-Voice/app-updates/version.json"
     private const val APK_NAME = "masisten.apk"
     private const val APK_MIME = "application/vnd.android.package-archive"
     private const val PREFS = "m_asisten_in_app_update"
@@ -47,21 +47,32 @@ object MAsistenInAppUpdater {
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
+                connection = (URL(UPDATE_MANIFEST).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 15000
-                    setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("Cache-Control", "no-cache")
                     setRequestProperty("Pragma", "no-cache")
-                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                     setRequestProperty("User-Agent", "M-Asisten-Android-Updater")
                 }
                 val code = connection.responseCode
                 if (code != HttpURLConnection.HTTP_OK) {
-                    throw IllegalStateException(if (code == 404) "Belum ada pembaruan resmi yang diterbitkan." else "GitHub tidak dapat diperiksa (HTTP $code).")
+                    throw IllegalStateException(
+                        if (code == 404) "Belum ada pembaruan yang tersedia."
+                        else "Server pembaruan tidak dapat diperiksa (HTTP $code)."
+                    )
                 }
-                val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+
+                val manifest = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val latestCode = manifest.optLong("versionCode", -1L)
+                val latest = manifest.optString("versionName", "").ifBlank { "versi terbaru" }
+                val downloadUrl = manifest.optString("apkUrl", "")
+                    .takeIf { it.startsWith("https://raw.githubusercontent.com/") }
+                    ?: throw IllegalStateException("Alamat APK pembaruan tidak valid.")
+                if (latestCode <= 0L) {
+                    throw IllegalStateException("Informasi versi pembaruan tidak lengkap.")
+                }
+
                 @Suppress("DEPRECATION")
                 val installedInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -70,58 +81,14 @@ object MAsistenInAppUpdater {
                     @Suppress("DEPRECATION")
                     installedInfo.versionCode.toLong()
                 }
-                val installedName = installedInfo.versionName.orEmpty()
 
-                // Jangan mengandalkan urutan API GitHub: stable dan pre-release dapat
-                // tercampur. Pilih kode versi Android paling tinggi dari seluruh rilis
-                // yang memiliki masisten.apk, agar build terbaru tidak terlewat.
-                var selectedVersion = ""
-                var selectedUrl: String? = null
-                var selectedCode: Int? = null
-                var highestVersionCode = Long.MIN_VALUE
-                for (index in 0 until releases.length()) {
-                    val release = releases.optJSONObject(index) ?: continue
-                    if (release.optBoolean("draft", true)) continue
-                    val tag = release.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-                    if (tag.isBlank()) continue
-                    val assets = release.optJSONArray("assets") ?: continue
-                    var candidateUrl: String? = null
-                    for (assetIndex in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(assetIndex) ?: continue
-                        if (asset.optString("name") == APK_NAME) {
-                            candidateUrl = asset.optString("browser_download_url")
-                                .takeIf { it.startsWith("https://") }
-                            break
-                        }
-                    }
-                    if (candidateUrl == null) continue
-                    val body = release.optString("body")
-                    val codeFromBody = Regex("(?im)^Kode versi:\\s*(\\d+)\\s*$")
-                        .find(body)?.groupValues?.get(1)?.toIntOrNull()
-                    val candidateCode = codeFromBody ?: tag.substringAfterLast('-').toIntOrNull()
-                    val priority = candidateCode?.toLong() ?: 0L
-                    if (selectedUrl == null || priority > highestVersionCode) {
-                        selectedVersion = tag
-                        selectedUrl = candidateUrl
-                        selectedCode = candidateCode
-                        highestVersionCode = priority
-                    }
-                }
-
-                val latest = selectedVersion
-                val downloadUrl = selectedUrl
-                    ?: throw IllegalStateException("Belum ada APK pembaruan yang diterbitkan.")
-                val isNewer = if (selectedCode != null) {
-                    selectedCode.toLong() > installedCode
-                } else {
-                    compareVersions(latest, installedName) > 0
-                }
-                if (!isNewer) {
+                if (latestCode <= installedCode) {
                     onMain(context, onStatus, "M Asisten sudah menggunakan versi terbaru.")
                     return@execute
                 }
-                onMain(context, onStatus, "Versi $latest ditemukan. Mengunduh APK...")
-                enqueueDownload(context, downloadUrl, latest)
+
+                onMain(context, onStatus, "Versi $latest (build $latestCode) ditemukan. Mengunduh APK...")
+                enqueueDownload(context, downloadUrl, "$latest-$latestCode")
                 onMain(context, onStatus, "Mengunduh versi $latest. Tunggu notifikasi unduhan selesai.")
             } catch (error: Exception) {
                 val message = if (error is java.io.IOException) {
