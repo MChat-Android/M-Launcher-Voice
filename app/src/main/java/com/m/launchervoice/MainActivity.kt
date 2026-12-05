@@ -1098,8 +1098,8 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "PANEL ADMIN VIP" to "VIP ADMIN PANEL",
         "Cocokkan pembayaran dengan mutasi SeaBank secara manual sebelum verifikasi." to "Manually match the payment with the SeaBank transaction record before approval.",
         "SIMULASI MASA AKTIF VIP" to "VIP MEMBERSHIP PERIOD SIMULATION",
-        "Uji masa aktif VIP Permanen secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun." to "Test the duration calculations for 3 plans locally. This does not create a transaction, change Firestore, or activate an account.",
-        "UJI HITUNG SEMUA PAKET" to "TEST ALL PLAN CALCULATIONS",
+        "Uji masa aktif VIP Permanen secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun." to "Test the permanent VIP duration locally. This does not create a transaction, change Firestore, or activate an account.",
+        "UJI VIP PERMANEN" to "TEST PERMANENT VIP",
         "VERIFIKASI" to "APPROVE",
         "TOLAK" to "REJECT",
         "SIMULASI AKTIFKAN VIP 7 HARI (BUKAN PEMBAYARAN)" to "SIMULATE 7-DAY VIP ACTIVATION (NOT A PAYMENT)",
@@ -2100,7 +2100,7 @@ private fun MLauncherHome(
                                     ) {
                                         Column(Modifier.padding(10.dp)) {
                                             Text(mAsistenUiText("SIMULASI MASA AKTIF VIP", isEnglish), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                            Text(mAsistenUiText("Uji hitungan 3 paket secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun.", isEnglish), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                                            Text(mAsistenUiText("Uji masa aktif VIP Permanen secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun.", isEnglish), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                                             OutlinedButton(
                                                 onClick = {
                                                     val nowMillis = System.currentTimeMillis()
@@ -2127,7 +2127,7 @@ private fun MLauncherHome(
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Text(mAsistenUiText("UJI HITUNG SEMUA PAKET", isEnglish), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text(mAsistenUiText("UJI VIP PERMANEN", isEnglish), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                             }
                                             if (simulationMessage.isNotBlank()) {
                                                 Text(simulationMessage, color = Color.White, fontSize = 10.sp, lineHeight = 16.sp)
