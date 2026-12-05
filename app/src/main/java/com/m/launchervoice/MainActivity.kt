@@ -1295,8 +1295,10 @@ private fun MLauncherHome(
     var adminActiveCount by remember { mutableStateOf(0) }
     var adminTotalCount by remember { mutableStateOf(0) }
     var adminPendingCount by remember { mutableStateOf(0) }
+    var adminVerifiedCount by remember { mutableStateOf(0) }
     var adminVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminActiveVipRows by remember { mutableStateOf(listOf<String>()) }
+    var adminVerifiedVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminPaymentRows by remember { mutableStateOf(listOf<String>()) }
     var adminAuditEvents by remember { mutableStateOf(listOf<String>()) }
     var expandedPrivacySection by remember { mutableStateOf<String?>(null) }
@@ -1397,6 +1399,18 @@ private fun MLauncherHome(
                             val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
                             "$email • ACTIVE • $plan • Berakhir: $expiry"
                         }
+                        // Pembayaran terverifikasi ditandai oleh ID permintaan yang
+                        // ditulis dalam transaksi verifikasi admin pada dokumen vip_members.
+                        val verifiedActiveDocuments = validActiveDocuments.filter {
+                            !it.getString("verifiedPaymentRequestId").isNullOrBlank()
+                        }
+                        adminVerifiedVipRows = verifiedActiveDocuments.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val plan = document.getString("membershipPlan") ?: "VIP"
+                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
+                            "$email • TERVERIFIKASI • $plan • Berakhir: $expiry"
+                        }
+                        adminVerifiedCount = verifiedActiveDocuments.size
                         adminVipRows = snapshot.documents.map { document ->
                             val email = document.getString("email").orEmpty().ifBlank { document.id }
                             val rawStatus = document.getString("membershipStatus") ?: "FREE"
@@ -1479,6 +1493,16 @@ private fun MLauncherHome(
                     val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
                     "$email • ACTIVE • $plan • Berakhir: $expiry"
                 }
+                val verifiedActiveDocuments = validActiveDocuments.filter {
+                    !it.getString("verifiedPaymentRequestId").isNullOrBlank()
+                }
+                adminVerifiedVipRows = verifiedActiveDocuments.map { document ->
+                    val email = document.getString("email").orEmpty().ifBlank { document.id }
+                    val plan = document.getString("membershipPlan") ?: "VIP"
+                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Permanen"
+                    "$email • TERVERIFIKASI • $plan • Berakhir: $expiry"
+                }
+                adminVerifiedCount = verifiedActiveDocuments.size
                 adminVipRows = snapshot.documents.map { document ->
                     val email = document.getString("email").orEmpty().ifBlank { document.id }
                     val rawStatus = document.getString("membershipStatus") ?: "FREE"
@@ -2137,6 +2161,7 @@ private fun MLauncherHome(
                         var showAdminPaymentHistory by remember { mutableStateOf(false) }
                         var showActiveAccountsDialog by remember { mutableStateOf(false) }
                         var showAllAccountsDialog by remember { mutableStateOf(false) }
+                        var showVerifiedAccountsDialog by remember { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Card(Modifier.weight(1f).clickable { showActiveAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
                                 Column(Modifier.padding(10.dp)) {
@@ -2150,10 +2175,18 @@ private fun MLauncherHome(
                                     Text(adminTotalCount.toString(), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
                                 }
                             }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2515))) {
                                 Column(Modifier.padding(10.dp)) {
                                     Text("MENUNGGU", color = Muted, fontSize = 9.sp)
                                     Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Card(Modifier.weight(1f).clickable { showVerifiedAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF193A2C))) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("VIP TERVERIFIKASI", color = Muted, fontSize = 9.sp)
+                                    Text(adminVerifiedCount.toString(), color = Color(0xFF7BE0A3), fontSize = 23.sp, fontWeight = FontWeight.Black)
                                 }
                             }
                         }
@@ -2173,6 +2206,24 @@ private fun MLauncherHome(
                                     }
                                 },
                                 confirmButton = { OutlinedButton(onClick = { showActiveAccountsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
+                                containerColor = Panel
+                            )
+                        }
+                        if (showVerifiedAccountsDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showVerifiedAccountsDialog = false },
+                                title = { Text("DAFTAR VIP TERVERIFIKASI", color = Color(0xFF7BE0A3), fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        if (adminVerifiedVipRows.isEmpty()) Text("Belum ada akun VIP berbayar yang lolos verifikasi dan masih aktif.", color = Muted, fontSize = 11.sp)
+                                        else adminVerifiedVipRows.forEach { item ->
+                                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = { OutlinedButton(onClick = { showVerifiedAccountsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
                                 containerColor = Panel
                             )
                         }
