@@ -24,7 +24,9 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return request.auth != null && request.auth.token.get('admin', false) == true;
+      return request.auth != null
+        && request.auth.token.get('admin', false) == true
+        && request.auth.token.email == 'm.suara.pintar@gmail.com';
     }
 
     function validVipPlan(plan, amount) {
