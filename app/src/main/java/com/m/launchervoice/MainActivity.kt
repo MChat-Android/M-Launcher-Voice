@@ -1687,6 +1687,24 @@ private fun MLauncherHome(
             var updateStatus by remember { mutableStateOf("Pembaruan aplikasi diperiksa melalui GitHub.") }
             var updateBusy by remember { mutableStateOf(false) }
             var updateProgress by remember { mutableIntStateOf(0) }
+
+            // Pemeriksaan otomatis sementara: dijalankan sekali saat halaman utama dibuka.
+            LaunchedEffect(Unit) {
+                updateBusy = true
+                updateProgress = 0
+                MAsistenInAppUpdater.checkAndInstall(updateContext) { status ->
+                    updateStatus = status
+                    if (status.startsWith("Memeriksa")) {
+                        updateBusy = true
+                    } else if (status.startsWith("Mengunduh") || status.startsWith("Unduhan pembaruan masih berlangsung")) {
+                        updateBusy = true
+                    } else {
+                        updateBusy = false
+                        if (status.contains("sudah menggunakan versi terbaru")) updateProgress = 0
+                    }
+                }
+            }
+
             LaunchedEffect(updateBusy) {
                 while (updateBusy) {
                     val progress = MAsistenInAppUpdater.getDownloadProgress(updateContext)
