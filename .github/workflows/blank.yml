@@ -115,7 +115,8 @@ jobs:
           print("Firebase config valid untuk M Asisten.")
           PY
           else
-            echo "Secret Firebase belum dipasang; build tetap berjalan tanpa konfigurasi Firebase."
+            echo "::error::GOOGLE_SERVICES_JSON_BASE64 wajib tersedia agar login Google dan Firebase berfungsi pada APK."
+            exit 1
           fi
 
       - name: Validate M Asisten Launcher Artwork
