@@ -1422,7 +1422,7 @@ private fun MLauncherHome(
     val refreshAdminDashboard: () -> Unit = {
         adminDashboardLoading = true
         val db = FirebaseFirestore.getInstance()
-        db.collection("vip_members").limit(100).get()
+        db.collection("vip_members").limit(500).get()
             .addOnSuccessListener { snapshot ->
                 val formatter = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID"))
                 adminVipRows = snapshot.documents.map { document ->
@@ -2078,14 +2078,16 @@ private fun MLauncherHome(
                     ) {
                         var showAdminMembershipDetails by remember { mutableStateOf(false) }
                         var showAdminPaymentHistory by remember { mutableStateOf(false) }
+                        var showActiveAccountsDialog by remember { mutableStateOf(false) }
+                        var showAllAccountsDialog by remember { mutableStateOf(false) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
+                            Card(Modifier.weight(1f).clickable { showActiveAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932))) {
                                 Column(Modifier.padding(10.dp)) {
                                     Text("VIP AKTIF", color = Muted, fontSize = 9.sp)
                                     Text(adminActiveCount.toString(), color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black)
                                 }
                             }
-                            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                            Card(Modifier.weight(1f).clickable { showAllAccountsDialog = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
                                 Column(Modifier.padding(10.dp)) {
                                     Text("TOTAL AKUN", color = Muted, fontSize = 9.sp)
                                     Text(adminTotalCount.toString(), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
@@ -2097,6 +2099,43 @@ private fun MLauncherHome(
                                     Text(adminPendingCount.toString(), color = Color(0xFFFFC66D), fontSize = 23.sp, fontWeight = FontWeight.Black)
                                 }
                             }
+                        }
+                        if (showActiveAccountsDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showActiveAccountsDialog = false },
+                                title = { Text("DAFTAR VIP AKTIF", color = Cyan, fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.58f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        val activeRows = adminVipRows.filter { it.contains("• ACTIVE •") }
+                                        if (activeRows.isEmpty()) Text("Belum ada akun VIP aktif yang dimuat.", color = Muted, fontSize = 11.sp)
+                                        else activeRows.forEach { item ->
+                                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = { OutlinedButton(onClick = { showActiveAccountsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
+                                containerColor = Panel
+                            )
+                        }
+                        if (showAllAccountsDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showAllAccountsDialog = false },
+                                title = { Text("DAFTAR TOTAL AKUN", color = Cyan, fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.58f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        if (adminVipRows.isEmpty()) Text("Belum ada data akun yang dimuat.", color = Muted, fontSize = 11.sp)
+                                        else adminVipRows.forEach { item ->
+                                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
+                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = { OutlinedButton(onClick = { showAllAccountsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
+                                containerColor = Panel
+                            )
                         }
                         if (isAdminAccount) {
                             Card(Modifier.fillMaxWidth().padding(bottom = 12.dp),
