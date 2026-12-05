@@ -131,7 +131,8 @@ try {
   }));
 
   const requestRef = doc(collection(alice, "vip_payment_requests"));
-  await allow("pengguna dapat mengirim permintaan pembayaran yang valid", setDoc(requestRef, {
+  const alicePendingRef = doc(alice, "vip_payment_pending/alice");
+  const validPayment = {
     uid: "alice",
     email: "alice@example.com",
     displayName: "Alice",
@@ -146,10 +147,23 @@ try {
     transferReference: "TRX-TEST-001",
     status: "PENDING_REVIEW",
     createdAt: serverTimestamp()
-  }));
+  };
+  const paymentBatch = writeBatch(alice);
+  paymentBatch.set(requestRef, validPayment);
+  paymentBatch.set(alicePendingRef, {
+    uid: "alice", requestId: requestRef.id, createdAt: serverTimestamp()
+  });
+  await allow("pengguna dapat mengirim permintaan pembayaran valid beserta kunci antrean", paymentBatch.commit());
+  const duplicateRef = doc(collection(alice, "vip_payment_requests"));
+  const duplicateBatch = writeBatch(alice);
+  duplicateBatch.set(duplicateRef, { ...validPayment, transferReference: "TRX-TEST-DUPLICATE", createdAt: serverTimestamp() });
+  duplicateBatch.set(alicePendingRef, { uid: "alice", requestId: duplicateRef.id, createdAt: serverTimestamp() });
+  await deny("akun tidak dapat membuat permintaan kedua saat masih menunggu verifikasi", duplicateBatch.commit());
   await allow("pemilik dapat membaca permintaan pembayarannya", getDoc(doc(alice, requestRef.path)));
   await deny("pengguna lain tidak dapat membaca permintaan pembayaran", getDoc(doc(bob, requestRef.path)));
-  await deny("pengguna tidak dapat mengirim nominal yang tidak sesuai paket", addDoc(collection(bob, "vip_payment_requests"), {
+  const bobInvalidRef = doc(collection(bob, "vip_payment_requests"));
+  const bobInvalidBatch = writeBatch(bob);
+  bobInvalidBatch.set(bobInvalidRef, {
     uid: "bob",
     email: "bob@example.com",
     displayName: "Bob",
@@ -164,7 +178,11 @@ try {
     transferReference: "TRX-TEST-002",
     status: "PENDING_REVIEW",
     createdAt: serverTimestamp()
-  }));
+  });
+  bobInvalidBatch.set(doc(bob, "vip_payment_pending/bob"), {
+    uid: "bob", requestId: bobInvalidRef.id, createdAt: serverTimestamp()
+  });
+  await deny("pengguna tidak dapat mengirim nominal yang tidak sesuai paket", bobInvalidBatch.commit());
   await deny("pengguna tidak dapat menyetujui pembayaran sendiri", updateDoc(doc(alice, requestRef.path), {
     status: "VERIFIED",
     adminUid: "alice",
@@ -180,9 +198,11 @@ try {
     reviewedAt: serverTimestamp(),
     adminNote: "Uji aturan Firestore"
   }));
+  await allow("admin dapat melepas kunci antrean setelah verifikasi", deleteDoc(doc(admin, "vip_payment_pending/alice")));
 
   const permanentRequestRef = doc(collection(alice, "vip_payment_requests"));
-  await allow("pengguna dapat mengajukan VIP Permanen Rp75.000", setDoc(permanentRequestRef, {
+  const permanentBatch = writeBatch(alice);
+  permanentBatch.set(permanentRequestRef, {
     uid: "alice",
     email: "alice@example.com",
     displayName: "Alice",
@@ -197,9 +217,14 @@ try {
     transferReference: "TRX-TEST-PERMANEN",
     status: "PENDING_REVIEW",
     createdAt: serverTimestamp()
-  }));
-  await deny("paket permanen dengan nominal lama Rp499.000 ditolak", setDoc(
-    doc(collection(bob, "vip_payment_requests")), {
+  });
+  permanentBatch.set(doc(alice, "vip_payment_pending/alice"), {
+    uid: "alice", requestId: permanentRequestRef.id, createdAt: serverTimestamp()
+  });
+  await allow("pengguna dapat mengajukan VIP Permanen Rp75.000", permanentBatch.commit());
+  const bobOldRef = doc(collection(bob, "vip_payment_requests"));
+  const bobOldBatch = writeBatch(bob);
+  bobOldBatch.set(bobOldRef, {
       uid: "bob",
       email: "bob@example.com",
       displayName: "Bob",
@@ -214,8 +239,11 @@ try {
       transferReference: "TRX-TEST-PERMANEN-OLD",
       status: "PENDING_REVIEW",
       createdAt: serverTimestamp()
-    }
-  ));
+    });
+  bobOldBatch.set(doc(bob, "vip_payment_pending/bob"), {
+    uid: "bob", requestId: bobOldRef.id, createdAt: serverTimestamp()
+  });
+  await deny("paket permanen dengan nominal lama Rp499.000 ditolak", bobOldBatch.commit());
   await deny("admin tidak dapat menulis metadata simulasi ke hak VIP pelanggan", updateDoc(doc(admin, "vip_members/alice"), {
     membershipStatus: "ACTIVE",
     membershipPlan: "VIP+ Permanen",
