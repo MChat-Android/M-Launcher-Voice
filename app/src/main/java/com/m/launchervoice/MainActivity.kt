@@ -2311,7 +2311,6 @@ private fun MLauncherHome(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        var showAdminMembershipDetails by remember { mutableStateOf(false) }
                         var showAdminPaymentHistory by remember { mutableStateOf(false) }
                         var showActiveAccountsDialog by remember { mutableStateOf(false) }
                         var showAllAccountsDialog by remember { mutableStateOf(false) }
@@ -2642,29 +2641,11 @@ private fun MLauncherHome(
                             }
                         }
                         OutlinedButton(
-                            onClick = { showAdminMembershipDetails = !showAdminMembershipDetails },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
-                        ) {
-                            Text(if (showAdminMembershipDetails) "▲  DATA KEANGGOTAAN (maks. 100 akun)" else "▼  DATA KEANGGOTAAN (maks. 100 akun)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                        if (showAdminMembershipDetails) {
-                            if (adminVipRows.isEmpty()) {
-                                Text("Belum ada data atau data belum dimuat.", color = Muted, fontSize = 10.sp)
-                            } else {
-                                adminVipRows.forEach { item ->
-                                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                        Text(item, modifier = Modifier.padding(9.dp), color = Color.White, fontSize = 9.sp, lineHeight = 14.sp)
-                                    }
-                                }
-                            }
-                        }
-                        OutlinedButton(
                             onClick = { showAdminPaymentHistory = !showAdminPaymentHistory },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.wrapContentWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
                         ) {
-                            Text(if (showAdminPaymentHistory) "▲  RIWAYAT PEMBAYARAN (maks. 100 transaksi)" else "▼  RIWAYAT PEMBAYARAN (maks. 100 transaksi)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(if (showAdminPaymentHistory) "▲  RIWAYAT PEMBAYARAN" else "▼  RIWAYAT PEMBAYARAN", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                         if (showAdminPaymentHistory) {
                             if (adminPaymentRows.isEmpty()) {
@@ -2693,7 +2674,7 @@ private fun MLauncherHome(
                             Text(adminMessage, color = Muted, fontSize = 9.sp)
                         }
                         Text(
-                            "Notifikasi dipantau saat akun admin sedang membuka aplikasi. Daftar menampilkan maksimal 100 akun dan 100 transaksi terbaru; angka ringkasan dihitung melalui agregasi Firestore.",
+                            "Notifikasi dipantau saat akun admin sedang membuka aplikasi. Angka ringkasan dihitung melalui agregasi Firestore.",
                             color = Muted,
                             fontSize = 9.sp,
                             lineHeight = 13.sp
