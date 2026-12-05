@@ -194,6 +194,7 @@ object VipEntitlementCache {
 
 object MAsistenNotifications {
     const val UPDATE_CHANNEL = "m_asisten_updates"
+    const val ADMIN_ALERT_CHANNEL = "m_asisten_admin_alerts"
     const val SERVICE_CHANNEL = "m_asisten_service"
 
     fun createChannels(context: android.content.Context) {
@@ -210,6 +211,23 @@ object MAsistenNotifications {
         )
         manager.createNotificationChannel(
             android.app.NotificationChannel(
+                ADMIN_ALERT_CHANNEL,
+                "Peringatan Admin M Asisten",
+                android.app.NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Peringatan transaksi baru yang menunggu dan ketidaksesuaian sistem"
+                enableVibration(true)
+                setSound(
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+        )
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(
                 SERVICE_CHANNEL,
                 "Layanan widget M Asisten",
                 android.app.NotificationManager.IMPORTANCE_LOW
@@ -221,6 +239,20 @@ object MAsistenNotifications {
     }
 
     fun post(context: android.content.Context, id: Int, title: String, body: String) {
+        postOnChannel(context, id, title, body, UPDATE_CHANNEL)
+    }
+
+    fun postAdminAlert(context: android.content.Context, id: Int, title: String, body: String) {
+        postOnChannel(context, id, title, body, ADMIN_ALERT_CHANNEL)
+    }
+
+    private fun postOnChannel(
+        context: android.content.Context,
+        id: Int,
+        title: String,
+        body: String,
+        channelId: String
+    ) {
         createChannels(context)
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (!manager.areNotificationsEnabled()) return
@@ -233,7 +265,7 @@ object MAsistenNotifications {
         val pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
             if (android.os.Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0
         val pending = android.app.PendingIntent.getActivity(context, id, openApp, pendingFlags)
-        val notification = android.app.Notification.Builder(context, UPDATE_CHANNEL)
+        val notification = android.app.Notification.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body)
@@ -363,15 +395,27 @@ class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMess
                 signOutPending()
             ) return@addOnSuccessListener
 
+            val visibilityPrefs = getSharedPreferences("m_asisten_admin_push", android.content.Context.MODE_PRIVATE)
+            val sameProcess = visibilityPrefs.getInt("process_pid", -1) == android.os.Process.myPid()
+            val appInForeground = sameProcess && visibilityPrefs.getBoolean("app_in_foreground", false)
+            val adminPanelOpen = sameProcess && visibilityPrefs.getBoolean("admin_panel_open", false)
+            // Admin tidak boleh diganggu ketika sedang memakai aplikasi atau panel admin terbuka.
+            if (appInForeground || adminPanelOpen) return@addOnSuccessListener
+
             val title = message.data["title"] ?: "M Asisten • Admin"
             val body = message.data["body"] ?: "Ada aktivitas baru di M Asisten."
+            val type = message.data["type"].orEmpty()
             val eventId = message.data["eventId"].orEmpty()
             val notificationId = if (eventId.isNotBlank()) {
                 (eventId.hashCode() and 0x7fffffff).coerceAtLeast(1)
             } else {
                 (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
             }
-            MAsistenNotifications.post(this, notificationId, title, body)
+            if (type == "VIP_PAYMENT_PENDING" || type == "ADMIN_SYSTEM_DANGER") {
+                MAsistenNotifications.postAdminAlert(this, notificationId, title, body)
+            } else {
+                MAsistenNotifications.post(this, notificationId, title, body)
+            }
         }
     }
 
