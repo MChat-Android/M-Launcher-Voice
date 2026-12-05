@@ -3689,6 +3689,24 @@ class FloatingVoiceService : Service() {
             return
         }
 
+        if (
+            text.contains("posisi saya") ||
+            text.contains("lokasi saya") ||
+            text.contains("di mana saya") ||
+            text.contains("dimana saya") ||
+            text.contains("saya ada di mana") ||
+            text.contains("saya ada dimana") ||
+            text.contains("tunjukkan posisi") ||
+            text.contains("cek posisi saya") ||
+            text.contains("my location") ||
+            text.contains("where am i")
+        ) {
+            val openInMaps = text.contains("maps") || text.contains("google maps") ||
+                text.contains("peta")
+            getCurrentUserLocation(openInMaps)
+            return
+        }
+
         if (text.contains("status lokasi") ||
             text.contains("cek lokasi") ||
             text.contains("status gps") ||
@@ -4319,6 +4337,105 @@ class FloatingVoiceService : Service() {
         } catch (e: Exception) {
             showMessage("Senter tidak dapat digunakan")
         }
+    }
+
+
+    private fun getCurrentUserLocation(openInMaps: Boolean = false) {
+        val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarseGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            showMessage("Izin lokasi belum diberikan. Buka M Asisten, lalu aktifkan izin Lokasi di Pusat Perizinan.")
+            return
+        }
+
+        val locationManager = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        if (!locationManager.isLocationEnabled) {
+            showMessage("Layanan lokasi belum aktif. Aktifkan GPS, lalu coba lagi.")
+            return
+        }
+
+        showMessage("Sedang mencari posisi perangkat. Mohon tunggu beberapa detik.", speak = false)
+        val providers = try {
+            locationManager.getProviders(true).filter {
+                it == android.location.LocationManager.GPS_PROVIDER ||
+                    it == android.location.LocationManager.NETWORK_PROVIDER
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (providers.isEmpty()) {
+            showMessage("Penyedia lokasi tidak tersedia. Periksa pengaturan GPS perangkat.")
+            return
+        }
+
+        var bestLocation: android.location.Location? = null
+        var completed = false
+        val listeners = mutableListOf<android.location.LocationListener>()
+        lateinit var timeout: Runnable
+
+        fun finish(location: android.location.Location?) {
+            if (completed) return
+            completed = true
+            handler.removeCallbacks(timeout)
+            listeners.forEach {
+                try { locationManager.removeUpdates(it) } catch (_: Exception) {}
+            }
+            if (location == null) {
+                showMessage("Posisi belum berhasil diperoleh. Pastikan GPS mendapat sinyal, lalu coba lagi.")
+                return
+            }
+
+            val latitude = String.format(Locale.US, "%.6f", location.latitude)
+            val longitude = String.format(Locale.US, "%.6f", location.longitude)
+            val accuracy = if (location.hasAccuracy()) {
+                " Akurasi sekitar ${location.accuracy.toInt()} meter."
+            } else {
+                ""
+            }
+            showMessage("Posisi perangkat: latitude $latitude, longitude $longitude.$accuracy")
+            if (openInMaps) {
+                try {
+                    val mapUri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude")
+                    val mapIntent = Intent(Intent.ACTION_VIEW, mapUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(mapIntent)
+                } catch (_: Exception) {
+                    showMessage("Posisi sudah ditemukan, tetapi aplikasi peta tidak dapat dibuka.")
+                }
+            }
+        }
+
+        timeout = Runnable { finish(bestLocation) }
+        providers.forEach { provider ->
+            try {
+                @Suppress("DEPRECATION")
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(location: android.location.Location) {
+                        if (completed) return
+                        val current = bestLocation
+                        if (current == null ||
+                            (location.hasAccuracy() && (!current.hasAccuracy() || location.accuracy < current.accuracy)) ||
+                            location.time > current.time
+                        ) {
+                            bestLocation = location
+                        }
+                        if (location.provider == android.location.LocationManager.GPS_PROVIDER &&
+                            location.hasAccuracy() && location.accuracy <= 100f
+                        ) {
+                            finish(location)
+                        }
+                    }
+                }
+                listeners.add(listener)
+                locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+            } catch (_: SecurityException) {
+                // Izin bisa dicabut ketika layanan sedang berjalan.
+            } catch (_: Exception) {
+                // Provider tertentu mungkin tidak didukung perangkat.
+            }
+        }
+        handler.postDelayed(timeout, 15000L)
     }
 
     override fun onDestroy() {
