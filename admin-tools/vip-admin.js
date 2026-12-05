@@ -14,6 +14,7 @@ if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
 initializeApp({ credential: applicationDefault() });
 const db = getFirestore();
 const auth = getAuth();
+const PRIMARY_ADMIN_EMAIL = "m.suara.pintar@gmail.com";
 
 const PLANS = {
   "VIP+ Permanen": { amount: 75000, days: null }
@@ -24,8 +25,24 @@ async function main() {
   if (command === "set-admin") {
     if (!value) throw new Error("Usage: node vip-admin.js set-admin <firebase-auth-uid>");
     const user = await auth.getUser(value);
+    if ((user.email || "").trim().toLowerCase() !== PRIMARY_ADMIN_EMAIL) {
+      throw new Error("Only " + PRIMARY_ADMIN_EMAIL + " may hold the M Asisten admin role.");
+    }
     await auth.setCustomUserClaims(value, { ...(user.customClaims || {}), admin: true });
-    console.log("Admin claim enabled for UID:", value);
+    let pageToken;
+    do {
+      const page = await auth.listUsers(1000, pageToken);
+      for (const account of page.users) {
+        if (account.uid !== value && account.customClaims?.admin === true) {
+          const claims = { ...(account.customClaims || {}) };
+          delete claims.admin;
+          await auth.setCustomUserClaims(account.uid, claims);
+        }
+      }
+      pageToken = page.pageToken;
+    } while (pageToken);
+    console.log("Only primary admin enabled:", PRIMARY_ADMIN_EMAIL);
+    console.log("Any other admin custom claims were removed.");
     console.log("The admin must sign out/in or refresh the ID token before admin access is recognized.");
     return;
   }
@@ -99,7 +116,9 @@ async function main() {
     const operatorUid = process.env.M_ASISTEN_ADMIN_UID;
     if (!operatorUid) throw new Error("Set M_ASISTEN_ADMIN_UID to the Firebase UID of the verified admin operator.");
     const operator = await auth.getUser(operatorUid);
-    if (operator.customClaims?.admin !== true) throw new Error("The configured operator UID does not have the admin custom claim.");
+    if (operator.customClaims?.admin !== true || (operator.email || "").trim().toLowerCase() !== PRIMARY_ADMIN_EMAIL) {
+      throw new Error("Only the primary admin account " + PRIMARY_ADMIN_EMAIL + " may verify or reject payments.");
+    }
     const requestRef = db.collection("vip_payment_requests").doc(requestId);
     await db.runTransaction(async tx => {
       const requestSnap = await tx.get(requestRef);
