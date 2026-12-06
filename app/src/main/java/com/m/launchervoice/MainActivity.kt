@@ -2000,16 +2000,24 @@ private fun MLauncherHome(
                         )
                     }
                 } else {
-                    // Kembalikan desain lama tombol kedua untuk pengguna Standard.
+                    // Isi kotak Standard disamakan dengan tampilan VIP; tombol Standard tetap dipertahankan.
                     Column(modifier = Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = premiumGold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
                                 Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text(mAsistenUiText("VIP Permanen Rp75.000", isEnglish), color = Muted, fontSize = 11.sp)
+                                Spacer(Modifier.height(8.dp))
+                                Text(mAsistenUiText("VIP PERMANEN", isEnglish), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Rp150.000", color = Muted, fontSize = 10.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("DISKON 50%", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text("Rp75.000", color = premiumGold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                }
                             }
-                            Text(mAsistenUiText("VIP", isEnglish), color = Cyan, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(mAsistenUiText("VIP", isEnglish), color = premiumGold, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(
