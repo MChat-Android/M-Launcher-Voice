@@ -1638,7 +1638,8 @@ class FloatingVoiceService : Service() {
                 "pengaturan privasi", "pengaturan notifikasi", "pengaturan penyimpanan",
                 "pengaturan tanggal dan waktu", "pengaturan nfc", "opsi pengembang",
                 "tentang ponsel", "info hp", "kelola aplikasi", "penggunaan data",
-                "akses penggunaan aplikasi", "timer"
+                "akses penggunaan aplikasi", "timer",
+                "wa", "w a", "whatsapp", "whats app"
             )
             if (simpleOpen in vipOnlyOpenTargets) {
                 showMessage("Aktifkan VIP untuk membukanya.")
