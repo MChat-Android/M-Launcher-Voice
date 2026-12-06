@@ -2088,10 +2088,10 @@ private fun MLauncherHome(
                     Text(updateStatus, color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
                 }
             }
+            var showPrivacyPolicy by remember { mutableStateOf(false) }
             if (!isAdminAccount) {
             Spacer(Modifier.height(7.dp))
             var showVipApps by remember { mutableStateOf(false) }
-            var showPrivacyPolicy by remember { mutableStateOf(false) }
 
             Spacer(Modifier.height(10.dp))
             Card(
