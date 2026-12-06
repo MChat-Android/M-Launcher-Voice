@@ -127,8 +127,8 @@ object VipEntitlementCache {
             .putLong(KEY_VERIFIED_AT, System.currentTimeMillis())
             .putLong(KEY_VERIFIED_ELAPSED, android.os.SystemClock.elapsedRealtime())
             .putInt(KEY_VERIFIED_BOOT, currentBootCount(context))
-            // Simpan sisa masa berlaku berdasarkan waktu server saat verifikasi.
-            // Pemeriksaan offline selanjutnya memakai elapsedRealtime, bukan jam perangkat.
+            // Simpan sisa masa berlaku saat cache diperbarui setelah verifikasi server.
+            // Setelah itu, pemeriksaan offline memakai elapsedRealtime, bukan jam perangkat.
             .putLong(
                 KEY_REMAINING_VALIDITY,
                 if (expiresAt > 0L) (expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) else 0L
