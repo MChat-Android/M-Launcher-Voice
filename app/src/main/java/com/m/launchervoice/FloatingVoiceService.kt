@@ -4397,6 +4397,8 @@ class FloatingVoiceService : Service() {
                 "tiktok" to arrayOf("TikTok"),
                 "telegram" to arrayOf("Telegram"),
                 "spotify" to arrayOf("Spotify"),
+                "ovo" to arrayOf("OVO"),
+                "opo" to arrayOf("OVO"),
                 "accesskai" to arrayOf("Access by KAI", "AccessKAI", "Access Kai", "KAI Access"),
                 "access kai" to arrayOf("Access by KAI", "AccessKAI", "Access Kai", "KAI Access"),
                 "access by kai" to arrayOf("Access by KAI", "AccessKAI", "Access Kai", "KAI Access"),
