@@ -1108,7 +1108,20 @@ class FloatingVoiceService : Service() {
                         listening = false
                         scheduleRecognitionBeepRestore()
                         // Satu sesi selesai saat terjadi error; ketukan berikutnya memulai sesi baru.
+                        // ERROR_SERVER_DISCONNECTED berarti layanan pengenal suara Android
+                        // terputus. Lepaskan recognizer yang putus agar ketukan berikutnya
+                        // membuat instance baru melalui startVoiceRecognition().
+                        if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) {
+                            try {
+                                recognizer.destroy()
+                            } catch (_: Exception) {}
+                            if (speechRecognizer === recognizer) {
+                                speechRecognizer = null
+                            }
+                        }
                         val detail = when (error) {
+                            SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
+                                "Layanan pengenalan suara Android terputus. Ketuk widget lagi untuk menyambungkan ulang."
                             SpeechRecognizer.ERROR_AUDIO -> "Masalah pada input mikrofon. Coba tutup aplikasi lain yang memakai mikrofon."
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Izin mikrofon belum diberikan."
                             SpeechRecognizer.ERROR_NETWORK,
