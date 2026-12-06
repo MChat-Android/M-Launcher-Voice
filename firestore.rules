@@ -180,7 +180,7 @@ service cloud.firestore {
       // Izinkan pemeriksaan ID yang belum diklaim tanpa membuka daftar perangkat.
       allow get: if request.auth != null
         && (!exists(/databases/$(database)/documents/trial_devices/$(deviceId))
-          || resource.data.deviceId == deviceId);
+          || resource.data.uid == request.auth.uid);
       allow list: if false;
 
       allow create: if request.auth != null
