@@ -1336,6 +1336,7 @@ private fun MLauncherHome(
     var showAdminPanel by remember { mutableStateOf(false) }
     var adminDashboardLoading by remember { mutableStateOf(false) }
     var adminUnreadCount by remember { mutableStateOf(0) }
+    var adminUnreadEventKeys by remember { mutableStateOf(setOf<String>()) }
     var adminActiveCount by remember { mutableStateOf(0) }
     var adminTotalCount by remember { mutableStateOf(0) }
     var adminPendingCount by remember { mutableStateOf(0) }
@@ -1549,7 +1550,16 @@ private fun MLauncherHome(
                                 "Data keanggotaan berubah • $label • ${change.type.name}"
                             }
                             adminAuditEvents = (events + adminAuditEvents).take(30)
-                            adminUnreadCount += events.size
+                            // Satu aktivitas pembayaran dapat mengubah dokumen VIP dan
+                            // dokumen permintaannya. Gunakan ID permintaan sebagai kunci
+                            // bersama agar perubahan yang sama hanya dihitung sekali.
+                            val eventKeys = snapshot.documentChanges.map { change ->
+                                val requestId = change.document.getString("verifiedPaymentRequestId").orEmpty()
+                                if (requestId.isNotBlank()) "payment:$requestId"
+                                else "member:${change.document.id}:${change.type.name}"
+                            }.toSet()
+                            adminUnreadEventKeys = adminUnreadEventKeys + eventKeys
+                            adminUnreadCount = adminUnreadEventKeys.size
                         }
                     }
                 }
@@ -1582,7 +1592,11 @@ private fun MLauncherHome(
                                 "Administrasi pembayaran berubah • ${email.ifBlank { change.document.id }} • $status"
                             }
                             adminAuditEvents = (events + adminAuditEvents).take(30)
-                            adminUnreadCount += events.size
+                            val eventKeys = snapshot.documentChanges.map { change ->
+                                "payment:${change.document.id}"
+                            }.toSet()
+                            adminUnreadEventKeys = adminUnreadEventKeys + eventKeys
+                            adminUnreadCount = adminUnreadEventKeys.size
                         }
                     }
                 }
@@ -1770,6 +1784,7 @@ private fun MLauncherHome(
                         OutlinedButton(
                             onClick = {
                                 showAdminPanel = true
+                                adminUnreadEventKeys = emptySet()
                                 adminUnreadCount = 0
                                 refreshAdminDashboard()
                             },
