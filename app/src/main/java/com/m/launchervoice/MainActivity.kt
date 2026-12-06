@@ -1358,7 +1358,6 @@ private fun MLauncherHome(
             onDispose { }
         } else {
             val uid = currentUser.uid
-            var firstMemberSnapshot = true
             var firstPaymentSnapshot = true
             val db = FirebaseFirestore.getInstance()
             val memberListener = db.collection("vip_members").document(uid)
@@ -1373,7 +1372,6 @@ private fun MLauncherHome(
                         } else {
                             VipEntitlementCache.clear(notificationContext, uid)
                         }
-                        firstMemberSnapshot = false
                     }
                 }
             val paymentListener = db.collection("vip_payment_requests")
