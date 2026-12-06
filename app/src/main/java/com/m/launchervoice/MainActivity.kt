@@ -2088,6 +2088,7 @@ private fun MLauncherHome(
                     Text(updateStatus, color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
                 }
             }
+            if (!isAdminAccount) {
             Spacer(Modifier.height(7.dp))
             var showVipApps by remember { mutableStateOf(false) }
             var showPrivacyPolicy by remember { mutableStateOf(false) }
@@ -2212,6 +2213,7 @@ private fun MLauncherHome(
                         )
                     }
                 }
+            }
             }
             Spacer(Modifier.height(12.dp))
 
