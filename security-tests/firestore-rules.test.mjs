@@ -92,6 +92,7 @@ try {
   await allow("akun dapat memulai Trial satu kali dengan waktu server", trialBatch.commit());
   await allow("akun dapat membaca data Trial miliknya", getDoc(doc(alice, "trial_entitlements/alice")));
   await deny("akun lain tidak dapat membaca data Trial pengguna", getDoc(doc(bob, "trial_entitlements/alice")));
+  await deny("akun lain tidak dapat membaca identitas perangkat yang diklaim", getDoc(doc(bob, "trial_devices/" + trialDeviceId)));
   await deny("akun tidak dapat memperpanjang atau mengubah Trial", updateDoc(doc(alice, "trial_entitlements/alice"), {
     startedAt: serverTimestamp()
   }));
