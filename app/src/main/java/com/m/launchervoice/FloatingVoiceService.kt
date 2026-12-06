@@ -4381,9 +4381,7 @@ class FloatingVoiceService : Service() {
 
             val available = activities.mapNotNull { info ->
                 val targetPackage = info.activityInfo.packageName
-                if (targetPackage == packageName ||
-                    (!vipMode && !isBuiltInSystemApp(targetPackage))
-                ) {
+                if (targetPackage == packageName) {
                     null
                 } else {
                     info.loadLabel(packageManager).toString().trim()
