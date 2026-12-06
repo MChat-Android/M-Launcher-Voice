@@ -2757,16 +2757,6 @@ private fun MLauncherHome(
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF202124))) {
                                 Text(mAsistenUiText("G   LANJUTKAN DENGAN GOOGLE", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
-                        } else {
-                            Text(mAsistenUiText("Akun: ", isEnglish) + googleAccountEmail, color = Muted, fontSize = 10.sp)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = onLogout,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A8A))
-                            ) {
-                                Text(mAsistenUiText("KELUAR AKUN", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
                         }
                         Spacer(Modifier.height(15.dp))
                         Row(
