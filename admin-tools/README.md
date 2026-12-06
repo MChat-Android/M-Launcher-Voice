@@ -71,7 +71,7 @@ node vip-admin.js remove-admin UID_FIREBASE
 
 ### Verifikasi permintaan pembayaran
 
-Pembayaran pelanggan tetap harus dicocokkan dengan mutasi SeaBank secara manual. Jangan melakukan verifikasi hanya berdasarkan keterangan yang dikirim pelanggan.
+Pembayaran pelanggan harus dicocokkan secara manual dengan riwayat transaksi merchant QRIS M Digi Studio. Jangan melakukan verifikasi hanya berdasarkan keterangan yang dikirim pelanggan.
 
 Atur UID admin utama untuk pemeriksaan operator:
 
@@ -82,13 +82,13 @@ export M_ASISTEN_ADMIN_UID="UID_ADMIN_FIREBASE"
 Verifikasi permintaan berdasarkan ID dokumen pada koleksi `vip_payment_requests`:
 
 ```bash
-node vip-admin.js verify ID_DOKUMEN_PERMINTAAN "Transfer cocok dengan mutasi SeaBank"
+node vip-admin.js verify ID_DOKUMEN_PERMINTAAN "Pembayaran QRIS cocok dengan riwayat transaksi QRIS merchant M Digi Studio"
 ```
 
 Jika pembayaran tidak cocok:
 
 ```bash
-node vip-admin.js reject ID_DOKUMEN_PERMINTAAN "Nominal atau referensi transfer tidak cocok"
+node vip-admin.js reject ID_DOKUMEN_PERMINTAAN "Nominal atau ID transaksi QRIS tidak cocok"
 ```
 
 Skrip hanya menerima permintaan berstatus `PENDING_REVIEW`, memeriksa bahwa paket internal adalah `VIP+ Permanen` dan nominalnya tepat Rp75.000, serta memastikan operator adalah admin utama. Verifikasi memperbarui data permintaan dan keanggotaan dalam transaksi Firestore serta menghapus penanda pending akun tersebut.
@@ -125,8 +125,8 @@ Perubahan atau deployment rules harus melalui pemeriksaan dan persetujuan tersen
 
 ## Batasan dan catatan keamanan
 
-- Alat ini tidak menerima atau mengunggah bukti transfer pelanggan.
-- Alat ini tidak membaca mutasi SeaBank secara otomatis.
+- Alat ini tidak menerima atau mengunggah bukti pembayaran QRIS pelanggan.
+- Alat ini tidak membaca riwayat transaksi QRIS merchant M Digi Studio secara otomatis.
 - Firebase Admin SDK dapat melewati Firestore Security Rules; jalankan hanya sebagai operator tepercaya.
 - Jangan pernah menyimpan service-account JSON, private key, password, atau token di source code.
 - Jika kredensial pernah terekspos, cabut dan rotasi key melalui Firebase Console.
