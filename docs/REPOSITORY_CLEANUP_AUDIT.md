@@ -1,69 +1,106 @@
-# Audit dan rencana perapian M Asisten
+# Audit repositori M Asisten
 
-Tanggal: 3 Desember 2026  
-Repository: `MChat-Android/M-Launcher-Voice`  
-Branch kerja: `maintenance/repository-cleanup`  
-Baseline: `main` pada `e971b16980ada19dbc3d42f15c68b3f0bb6e23c3`
+**Tanggal pembaruan:** 6 Desember 2026  
+**Repository:** `MChat-Android/M-Launcher-Voice`  
+**Branch yang diperiksa:** `main`  
+**Tujuan:** mencatat kondisi yang telah diperiksa dan perubahan perapian yang benar-benar sudah dilakukan tanpa menghapus fitur, data, kredensial, atau riwayat proyek.
 
-## Tujuan
+## Ringkasan kondisi saat ini
 
-Mengurangi kebingungan dan duplikasi tanpa merusak aplikasi yang sudah ada, identitas package, Firebase, sistem admin/VIP, proses update, signing, atau rahasia GitHub.
+Repositori `main` menggunakan workflow GitHub Actions `.github/workflows/blank.yml` sebagai sumber generator proyek Android dan proses build APK. Repository juga memiliki alat operator Firebase di `admin-tools/`, aturan Firestore di `firestore.rules`, konfigurasi Firebase di `firebase.json`, serta pengujian rules di `security-tests/`.
 
-## Temuan terverifikasi
+Jangan menganggap folder atau file tersebut tidak terpakai hanya karena sebagian source Android dihasilkan oleh workflow. Workflow build merupakan bagian penting dari proses saat ini.
 
-1. Pada `main`, proyek Android belum disimpan sebagai struktur Gradle konvensional yang lengkap. Sebagian besar file Gradle, manifest, resource, dan Kotlin dibuat di dalam `.github/workflows/blank.yml` melalui skrip generator.
-2. `rebuild/basic-foundation` mempunyai struktur Gradle dan UI Android biasa, tetapi yang diperiksa belum memiliki integrasi Firebase Auth/Firestore dan entitlement VIP yang setara dengan implementasi lama. Branch itu bukan pengganti aman untuk `main`.
-3. Workflow admin-notifications menjalankan `npm ci` langsung menggunakan lockfile yang tertinggal. `admin-tools/package.json` menetapkan Firebase Admin `14.5.1`, sedangkan lockfile pada baseline mencatat `13.10.0`. Workflow build utama sudah membuat ulang lockfile sebelum instalasi.
-4. Generator pada `main` masih memuat logika Trial 72 jam dan rujukan ke koleksi Firestore trial. Menghapus hanya teks atau aturan Firestore dapat merusak alur pemeriksaan akses; penghapusan harus dilakukan sebagai satu perubahan terkoordinasi setelah seluruh pemanggil dan skema diperiksa.
-5. Dokumen `VIP_PAYMENT_INTEGRATION_PLAN.md`, `OFFLINE_AI_MIGRATION_PLAN.md`, dan `OFFLINE_AI_SOURCE_AUDIT.md` berisi keputusan/rencana atau temuan historis. Isinya perlu diberi status dan diperbarui, bukan langsung dihapus.
-6. Nama file `vip_widget.png` tidak ditemukan pada root saat pemeriksaan. Tidak ada penghapusan aset berdasarkan dugaan nama file.
-7. File `launcher_icon.png` dipakai workflow untuk menghasilkan ikon launcher dan harus dipertahankan.
-8. `admin-tools/`, `security-tests/`, `firestore.rules`, `firebase.json`, workflow notifikasi admin, serta secrets/signing tidak boleh dianggap file usang.
+## Perubahan perapian yang sudah tersimpan di main
 
-## Perubahan aman yang sudah dibuat pada branch kerja
+Perubahan berikut sudah dibuat sebagai commit terpisah:
 
-- Memperbarui README agar fungsi komponen utama repository dan batas keamanan lebih jelas.
-- Menambahkan dokumen audit ini sebagai catatan checkpoint.
-- Mengubah workflow notifikasi admin agar menyelaraskan lockfile dari `admin-tools/package.json` sebelum `npm ci`, sehingga tidak mengandalkan lockfile lama yang tidak cocok.
-- Memperbaiki smoke test Firebase Admin pada workflow build agar pengujian dijalankan dari direktori `admin-tools` dengan import package modular resmi (`firebase-admin/app`, `firebase-admin/auth`, `firebase-admin/firestore`, `firebase-admin/messaging`).
+1. **`d3c3b6c` — Deduplicate admin FCM token persistence**
+   - Menyatukan penyimpanan token perangkat admin melalui satu fungsi `saveAdminToken()`.
+   - Menghapus implementasi penulisan token yang berulang.
+2. **`3005183` — Remove redundant local color declarations**
+   - Menghapus deklarasi lokal `Navy`, `Panel`, `Cyan`, dan `Muted` yang menimpa nilai warna yang sudah tersedia.
+3. **`c65a14b` — Remove unused membership snapshot flag**
+   - Menghapus variabel `firstMemberSnapshot` yang tidak digunakan untuk keputusan atau tampilan.
 
-## Jangan dihapus pada tahap ini
+Perubahan tersebut tidak menghapus koleksi Firestore, alur transaksi, kunci, secrets, signing, atau fitur pengguna.
 
-- `.github/workflows/blank.yml`: masih merupakan satu-satunya sumber generator Android yang terverifikasi di `main`.
-- `launcher_icon.png`: input generator ikon.
-- `admin-tools/`, `security-tests/`, `firestore.rules`, `firebase.json`.
-- Semua branch yang sudah ada sampai perbandingan isi dan riwayat pekerjaan selesai.
-- Semua GitHub Secrets, Firebase credentials, signing keystore, key alias, dan konfigurasi updater.
+## Pemeriksaan duplikasi yang telah dilakukan
 
-## Tahapan berikutnya
+Pemeriksaan terhadap file sumber dan konfigurasi yang tersedia menemukan:
 
-### A. Ekstraksi source Android
+- Satu deklarasi fungsi `saveAdminToken()` setelah perapian.
+- Tidak ditemukan nama deklarasi tingkat atas yang ganda pada file Kotlin utama yang diperiksa.
+- Tidak ditemukan deklarasi dependensi Gradle identik yang berulang pada `app/build.gradle.kts`.
+- Modul `:app` hanya dimasukkan satu kali pada `settings.gradle.kts`.
+- Tidak ditemukan izin Android duplikat pada `AndroidManifest.xml`.
+- Ada beberapa metode `onReceive()` di kelas penerima siaran yang berbeda; ini bukan duplikasi karena setiap receiver memiliki tanggung jawab sendiri.
+- Beberapa listener Firestore berjalan di bagian aplikasi dan layanan yang berbeda. Listener tersebut tidak dihapus karena perlu dibuktikan terlebih dahulu bahwa target dokumen, lifecycle, dan fungsi yang dilayani benar-benar sama.
 
-1. Ekstrak seluruh output generator ke struktur proyek Android standar: Gradle, manifest, Kotlin, resource, dan konfigurasi yang memang diperlukan.
-2. Pertahankan applicationId `com.m.launchervoice`, label `M Asisten`, minSdk/targetSdk, versioning, permission, service, receiver, widget, Firebase, VIP, serta updater.
-3. Bandingkan output APK dari generator lama dengan hasil proyek hasil ekstraksi.
-4. Build dan uji APK serta alur login, VIP, widget, notifikasi, dan update.
-5. Hanya setelah hasil setara dan build hijau, ubah workflow resmi agar membangun source normal. Simpan generator lama di branch/commit historis sampai masa verifikasi selesai.
+Pemeriksaan ini adalah audit statis terhadap file yang dibaca, bukan bukti bahwa seluruh perilaku runtime sudah bebas dari pembacaan data berulang. Pengujian perangkat tetap diperlukan untuk memastikan lifecycle listener dan notifikasi.
 
-### B. Menghapus Trial 72 jam
+## Logika yang mirip tetapi sengaja dipertahankan
 
-1. Petakan seluruh pemanggil trial di generator, Firestore rules, dan test.
-2. Pastikan tidak ada fitur VIP berbayar yang bergantung pada koleksi trial.
-3. Hapus logika trial dan aturan terkait dalam satu perubahan terkoordinasi.
-4. Uji akun Standard, VIP aktif, VIP kedaluwarsa, offline cache, dan akun admin.
-5. Jangan mengubah dokumen data pengguna yang sudah ada secara otomatis.
+### Pembayaran dan keanggotaan VIP
 
-### C. Membersihkan branch dan file
+Aplikasi Android dan `admin-tools/vip-admin.js` sama-sama memvalidasi proses VIP, tetapi jalurnya memiliki tanggung jawab berbeda. Aplikasi menangani pengalaman pengguna dan panel admin; alat operator menyediakan perintah administratif tepercaya. Jangan menghapus salah satu hanya karena nama koleksi atau aturan validasinya mirip.
 
-1. Bandingkan setiap branch dengan `main`.
-2. Identifikasi apakah branch sudah tergabung atau masih menyimpan perubahan unik.
-3. Periksa semua referensi aset dan skrip sebelum menghapus file.
-4. Hapus hanya kandidat yang terbukti tidak dipakai, melalui branch kerja dan pull request.
-5. Jangan menghapus commit history, secrets, signing keys, atau release APK yang dipakai updater.
+### Pemeriksaan integritas dan notifikasi admin
 
-## Status
+Dashboard aplikasi menampilkan kondisi sistem saat dibuka. `admin-tools/notify-admin.js` memeriksa perubahan secara terjadwal agar notifikasi dapat dikirim ketika aplikasi tidak sedang dibuka. Kesamaan perhitungan status tidak otomatis berarti implementasinya duplikat yang aman dihapus.
 
-- Belum ada file/folder/branch lama yang dihapus.
-- Belum ada secrets, kunci, konfigurasi Firebase, atau signing yang disentuh.
-- Belum ada perubahan yang digabung ke `main`.
-- Build dan uji perangkat untuk perubahan branch ini masih harus dijalankan sebelum penggabungan.
+### Koleksi Firestore
+
+Koleksi berikut memiliki tujuan berbeda dan harus tetap dibedakan:
+
+- `vip_members`: status dan masa keanggotaan.
+- `vip_payment_requests`: catatan permintaan pembayaran.
+- `vip_payment_pending`: penanda permintaan yang masih menunggu per UID.
+- `admin_devices`: token perangkat admin.
+- `admin_notification_events`: kontrol pengiriman/idempotensi event.
+- `admin_notifications`: riwayat notifikasi.
+- `admin_notification_state`: baseline dan cursor polling notifikasi.
+
+Jangan menggabungkan atau menghapus koleksi berdasarkan kemiripan nama.
+
+## Ketidakkonsistenan yang masih perlu ditangani
+
+1. **Lockfile dependensi admin**
+   - `admin-tools/package.json` menetapkan Firebase Admin `14.5.1`.
+   - Lockfile yang tersimpan sebelumnya masih merekam versi `13.10.0` dan rentang root lama.
+   - Workflow utama membangun ulang lockfile sebelum instalasi; workflow notifikasi juga menyelaraskan lockfile sebelum `npm ci`.
+   - Kondisi ini membuat CI dapat berjalan, tetapi lockfile di repository masih perlu diperbarui dan diuji sebagai perubahan tersendiri.
+
+2. **Dokumentasi paket dan proses pembayaran**
+   - `VIP_PAYMENT_INTEGRATION_PLAN.md` dan `admin-tools/README.md` sudah diperbarui untuk paket yang tampil saat ini: VIP Permanen, harga normal Rp150.000, diskon 50%, harga pembayaran Rp75.000.
+   - Nama paket internal `VIP+ Permanen` tetap dipakai oleh data dan validasi untuk menjaga kompatibilitas.
+
+3. **Dokumen historis lain**
+   - Dokumen rencana/audit lama lain harus dibaca sebagai catatan historis sampai diverifikasi kembali terhadap `main`. Jangan menganggap semua rencana di dalamnya sudah diterapkan.
+
+## File dan konfigurasi yang wajib dilindungi
+
+- `.github/workflows/blank.yml`: generator dan workflow build Android saat ini.
+- `launcher_icon.png` dan aset yang dipakai generator.
+- `admin-tools/`, `security-tests/`, `firestore.rules`, dan `firebase.json`.
+- GitHub Secrets, Firebase service-account credentials, signing keystore, alias/password signing, dan konfigurasi updater.
+- Data dan koleksi Firebase pengguna.
+
+Jangan menghapus, mengganti, mempublikasikan, atau merotasi item tersebut sebagai bagian dari perapian dokumentasi.
+
+## Pekerjaan lanjutan yang belum dilakukan
+
+1. Selaraskan `admin-tools/package-lock.json` secara permanen dengan `admin-tools/package.json`, lalu jalankan audit dependensi dan workflow terkait.
+2. Lakukan audit lifecycle listener Firestore pada perangkat, terutama saat berpindah halaman, aplikasi masuk latar belakang, dan service dihentikan.
+3. Uji notifikasi admin saat aplikasi di latar belakang dan ketika menu Admin tertutup.
+4. Bandingkan seluruh validasi nominal/paket antara aplikasi Android dan alat operator setiap kali harga atau paket diubah.
+5. Lanjutkan audit branch dan aset hanya setelah membandingkan perubahan unik dan seluruh referensinya.
+
+## Batas audit dan status
+
+- Audit ini tidak mengklaim semua source atau perilaku runtime sudah bebas duplikasi.
+- Tidak ada data pengguna atau dokumen Firestore yang dihapus.
+- Tidak ada GitHub Secrets, Firebase credentials, signing key, atau updater key yang diubah.
+- Tidak ada branch atau riwayat commit yang dihapus.
+- Tidak ada rilis publik yang dilakukan.
+- Perubahan dokumentasi tidak mengubah perilaku aplikasi atau konfigurasi Firebase.
