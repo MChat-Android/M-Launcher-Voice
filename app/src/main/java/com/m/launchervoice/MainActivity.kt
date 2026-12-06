@@ -419,18 +419,6 @@ class MAsistenAdminMessagingService : com.google.firebase.messaging.FirebaseMess
         }
     }
 
-    private fun saveAdminToken(uid: String, token: String) {
-        val data = hashMapOf<String, Any>(
-            "uid" to uid,
-            "token" to token,
-            "platform" to "android",
-            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-        )
-        FirebaseFirestore.getInstance()
-            .collection("admin_devices")
-            .document(uid)
-            .set(data, SetOptions.merge())
-    }
 }
 
 private fun saveAdminToken(uid: String, token: String) {
@@ -438,7 +426,7 @@ private fun saveAdminToken(uid: String, token: String) {
         "uid" to uid,
         "token" to token,
         "platform" to "android",
-        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        "updatedAt" to FieldValue.serverTimestamp()
     )
     FirebaseFirestore.getInstance()
         .collection("admin_devices")
@@ -638,16 +626,7 @@ class MainActivity : ComponentActivity() {
                     if (result.claims["admin"] == true && user.email.equals("m.suara.pintar@gmail.com", ignoreCase = true) && FirebaseAuth.getInstance().currentUser?.uid == user.uid) {
                         getSharedPreferences("m_asisten_admin_push", MODE_PRIVATE)
                             .edit().putBoolean("signout_pending", false).apply()
-                        val data = hashMapOf<String, Any>(
-                            "uid" to user.uid,
-                            "token" to token,
-                            "platform" to "android",
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                        FirebaseFirestore.getInstance()
-                            .collection("admin_devices")
-                            .document(user.uid)
-                            .set(data, SetOptions.merge())
+                        saveAdminToken(user.uid, token)
                     }
                 }
             }
