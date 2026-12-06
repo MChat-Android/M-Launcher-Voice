@@ -80,6 +80,7 @@ try {
   await allow("pengguna dapat memeriksa Android ID yang belum diklaim", getDoc(doc(alice, "trial_devices/" + trialDeviceId)));
   const trialBatch = writeBatch(alice);
   trialBatch.set(doc(alice, "trial_devices/" + trialDeviceId), {
+    uid: "alice",
     deviceId: trialDeviceId,
     startedAt: serverTimestamp()
   });
@@ -97,12 +98,14 @@ try {
   await deny("akun tidak dapat menghapus catatan Trial", deleteDoc(doc(alice, "trial_entitlements/alice")));
   await deny("akun lain tidak dapat memakai Android ID yang sudah diklaim", setDoc(
     doc(bob, "trial_devices/" + trialDeviceId), {
+      uid: "bob",
       deviceId: trialDeviceId,
       startedAt: serverTimestamp()
     }
   ));
   const secondDeviceBatch = writeBatch(alice);
   secondDeviceBatch.set(doc(alice, "trial_devices/device_abcdefghijklmnop"), {
+    uid: "alice",
     deviceId: "device_abcdefghijklmnop",
     startedAt: serverTimestamp()
   });
