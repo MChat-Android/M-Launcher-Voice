@@ -20,11 +20,11 @@ Jangan mengubah nominal hanya di dokumen. Jika harga atau paket berubah, perbaru
 
 1. Pengguna masuk ke M Asisten menggunakan akun Google/Firebase.
 2. Pengguna membuka kartu peningkatan VIP di halaman utama. Tombol paket membuka alur pembelian dan menampilkan rincian pembayaran.
-3. Aplikasi menampilkan tujuan transfer SeaBank, nama penerima, serta instruksi konfirmasi pembayaran.
-4. Pengguna mengisi nama pengirim sesuai rekening dan, bila tersedia, nomor referensi transfer.
+3. Aplikasi menampilkan gambar QRIS statis M Digi Studio, serta instruksi konfirmasi pembayaran.
+4. Pengguna mengisi nama pembayar dan, bila tersedia, ID transaksi QRIS.
 5. Setelah konfirmasi dikirim, aplikasi membuat permintaan baru berstatus `PENDING_REVIEW` di koleksi `vip_payment_requests`.
 6. Aplikasi membuat/menulis penanda permintaan tertunda pada `vip_payment_pending/{uid}` agar status menunggu dapat dilacak per akun.
-7. VIP belum aktif hanya karena pengguna mengirim konfirmasi. Admin harus memeriksa mutasi SeaBank secara manual.
+7. VIP belum aktif hanya karena pengguna mengirim konfirmasi. Admin harus memeriksa riwayat transaksi merchant QRIS M Digi Studio secara manual.
 8. Admin memverifikasi atau menolak permintaan melalui panel admin aplikasi atau alat operator tepercaya.
 9. Saat verifikasi berhasil, permintaan diubah menjadi `VERIFIED`, penanda pending dihapus, dan data `vip_members/{uid}` diperbarui. Operasi verifikasi utama menggunakan transaksi Firestore agar perubahan terkait tetap konsisten.
 
@@ -56,7 +56,7 @@ Pemberian VIP sementara untuk pengujian bukan pembayaran pelanggan dan ditandai 
 ## Batas keamanan dan operasional
 
 - Pengguna tidak boleh dapat mengubah sendiri status `VERIFIED` atau mengaktifkan VIP berbayar.
-- Verifikasi pembayaran harus didahului pemeriksaan mutasi SeaBank oleh admin.
+- Verifikasi pembayaran harus didahului pemeriksaan riwayat transaksi merchant QRIS M Digi Studio oleh admin.
 - Jangan mengaktifkan VIP hanya berdasarkan nama pengirim atau nomor referensi yang diketik pengguna.
 - Kredensial Firebase Admin hanya boleh berada di secret GitHub atau lingkungan operator privat. Jangan masukkan service-account JSON atau private key ke APK maupun repository.
 - Aturan Firestore yang tersimpan di `firestore.rules` harus diuji dan dipublikasikan ke proyek Firebase yang benar sebelum diandalkan pada produksi.
@@ -65,7 +65,7 @@ Pemberian VIP sementara untuk pengujian bukan pembayaran pelanggan dan ditandai 
 
 ## Batasan pembayaran
 
-Pembayaran saat ini menggunakan transfer SeaBank dan pemeriksaan manual. Sistem ini bukan payment gateway otomatis dan tidak membaca mutasi bank secara langsung. Otomatisasi pembayaran memerlukan penyedia pembayaran atau integrasi bank resmi dengan notifikasi server-ke-server, validasi tanda tangan, serta penanganan transaksi idempoten.
+Pembayaran saat ini menggunakan QRIS statis M Digi Studio dan pemeriksaan manual. Sistem ini bukan payment gateway otomatis dan tidak membaca riwayat transaksi merchant QRIS secara langsung. Otomatisasi pembayaran memerlukan penyedia pembayaran atau integrasi bank resmi dengan notifikasi server-ke-server, validasi tanda tangan, serta penanganan transaksi idempoten.
 
 ## Checklist pemeriksaan operasional
 
@@ -73,7 +73,7 @@ Pembayaran saat ini menggunakan transfer SeaBank dan pemeriksaan manual. Sistem 
 - [ ] Pastikan nominal yang dikirim aplikasi sama dengan nominal yang diterima alat verifikasi.
 - [ ] Uji pengiriman konfirmasi dari akun pengguna biasa.
 - [ ] Pastikan permintaan masuk ke daftar menunggu admin.
-- [ ] Cocokkan pembayaran dengan mutasi SeaBank sebelum verifikasi.
+- [ ] Cocokkan pembayaran dengan riwayat transaksi merchant QRIS M Digi Studio sebelum verifikasi.
 - [ ] Pastikan permintaan yang ditolak tidak mengaktifkan VIP.
 - [ ] Pastikan akun uji bertanda `testMode: true` tidak dihitung sebagai VIP berbayar.
 - [ ] Pastikan notifikasi admin tidak mengirim ulang event yang sudah berstatus terkirim.
