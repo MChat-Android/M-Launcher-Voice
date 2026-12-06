@@ -38,8 +38,7 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.resource.data.keys().hasOnly([
           'uid', 'email', 'displayName', 'plan', 'amountIdr',
-          'paymentMethod', 'bankName', 'accountNumber',
-          'accountBrandName', 'registeredAccountHolder',
+          'paymentMethod', 'paymentProvider', 'merchantName', 'qrisType',
           'payerName', 'transferReference', 'status', 'createdAt'
         ])
         && request.resource.data.uid == request.auth.uid
@@ -50,11 +49,10 @@ service cloud.firestore {
         && request.resource.data.plan is string
         && request.resource.data.amountIdr is int
         && validVipPlan(request.resource.data.plan, request.resource.data.amountIdr)
-        && request.resource.data.paymentMethod == 'SEABANK_TRANSFER'
-        && request.resource.data.bankName == 'SeaBank'
-        && request.resource.data.accountNumber == '901023118338'
-        && request.resource.data.accountBrandName == 'M Asisten'
-        && request.resource.data.registeredAccountHolder == 'Muhamad Soleh'
+        && request.resource.data.paymentMethod == 'QRIS_STATIC'
+        && request.resource.data.paymentProvider == 'QRIS'
+        && request.resource.data.merchantName == 'M Digi Studio'
+        && request.resource.data.qrisType == 'STATIC'
         && request.resource.data.payerName is string
         && request.resource.data.payerName.size() >= 2
         && request.resource.data.payerName.size() <= 100
