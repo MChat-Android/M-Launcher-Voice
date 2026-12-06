@@ -2747,7 +2747,7 @@ private fun MLauncherHome(
                     ) {
                         
                         Text(
-                            "sebagai dukungan untuk pengembang agar tetap bisa berkreasi dan mengembangkan fitur atau aplikasi baru.",
+                            "Dukungan Anda membantu pengembang terus berinovasi serta mengembangkan fitur dan aplikasi baru.",
                             color = Muted,
                             fontSize = 10.sp,
                             lineHeight = 15.sp,
