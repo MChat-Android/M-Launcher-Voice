@@ -169,7 +169,9 @@ service cloud.firestore {
         && validTrialDeviceId(request.resource.data.deviceId)
         && request.resource.data.startedAt == request.time
         && getAfter(/databases/$(database)/documents/trial_devices/$(request.resource.data.deviceId)).data.deviceId
-          == request.resource.data.deviceId;
+          == request.resource.data.deviceId
+        && getAfter(/databases/$(database)/documents/trial_devices/$(request.resource.data.deviceId)).data.uid
+          == request.auth.uid;
 
       allow update, delete: if false;
     }
@@ -178,12 +180,13 @@ service cloud.firestore {
       // Izinkan pemeriksaan ID yang belum diklaim tanpa membuka daftar perangkat.
       allow get: if request.auth != null
         && (!exists(/databases/$(database)/documents/trial_devices/$(deviceId))
-          || resource.data.deviceId == deviceId);
+          || resource.data.uid == request.auth.uid);
       allow list: if false;
 
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['deviceId', 'startedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'deviceId', 'startedAt'])
         && validTrialDeviceId(deviceId)
+        && request.resource.data.uid == request.auth.uid
         && request.resource.data.deviceId == deviceId
         && request.resource.data.startedAt == request.time;
 

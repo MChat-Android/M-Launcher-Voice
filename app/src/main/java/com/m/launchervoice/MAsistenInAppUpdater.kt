@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
@@ -21,6 +22,7 @@ object MAsistenInAppUpdater {
     private const val PREFS = "m_asisten_in_app_update"
     private const val KEY_DOWNLOAD_ID = "download_id"
     private const val KEY_PENDING_URI = "pending_install_uri"
+    private const val KEY_EXPECTED_SHA256 = "expected_apk_sha256"
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var receiverRegistered = false
 
@@ -70,8 +72,13 @@ object MAsistenInAppUpdater {
                 val latestCode = manifest.optLong("versionCode", -1L)
                 val latest = manifest.optString("versionName", "").ifBlank { "versi terbaru" }
                 val downloadUrl = manifest.optString("apkUrl", "")
-                    .takeIf { it.startsWith("https://raw.githubusercontent.com/") }
-                    ?: throw IllegalStateException("Alamat APK pembaruan tidak valid.")
+                if (downloadUrl != "https://raw.githubusercontent.com/MChat-Android/M-Launcher-Voice/app-updates/masisten.apk") {
+                    throw IllegalStateException("Alamat APK pembaruan tidak sesuai sumber resmi M Asisten.")
+                }
+                val expectedSha256 = manifest.optString("sha256", "").lowercase()
+                if (!expectedSha256.matches(Regex("^[a-f0-9]{64}$"))) {
+                    throw IllegalStateException("Hash keamanan APK tidak tersedia atau tidak valid. Pembaruan dibatalkan.")
+                }
                 if (latestCode <= 0L) {
                     throw IllegalStateException("Informasi versi pembaruan tidak lengkap.")
                 }
@@ -91,7 +98,7 @@ object MAsistenInAppUpdater {
                 }
 
                 onMain(context, onStatus, "Versi $latest (build $latestCode) ditemukan. Mengunduh APK...")
-                enqueueDownload(context, downloadUrl, "$latest-$latestCode")
+                enqueueDownload(context, downloadUrl, "$latest-$latestCode", expectedSha256)
                 onMain(context, onStatus, "Mengunduh versi $latest. Tunggu notifikasi unduhan selesai.")
             } catch (error: Exception) {
                 val message = if (error is java.io.IOException) {
@@ -106,7 +113,7 @@ object MAsistenInAppUpdater {
         }
     }
 
-    private fun enqueueDownload(context: Context, url: String, version: String) {
+    private fun enqueueDownload(context: Context, url: String, version: String, expectedSha256: String) {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("M Asisten $version")
@@ -118,7 +125,9 @@ object MAsistenInAppUpdater {
             .setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_DOWNLOADS, "masisten-update.apk")
         val id = manager.enqueue(request)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_DOWNLOAD_ID, id).remove(KEY_PENDING_URI).apply()
+            .putLong(KEY_DOWNLOAD_ID, id)
+            .putString(KEY_EXPECTED_SHA256, expectedSha256)
+            .remove(KEY_PENDING_URI).apply()
         registerDownloadReceiver(context.applicationContext)
     }
 
@@ -141,7 +150,7 @@ object MAsistenInAppUpdater {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
             if (!cursor.moveToFirst()) {
-                prefs.edit().remove(KEY_DOWNLOAD_ID).apply()
+                prefs.edit().remove(KEY_DOWNLOAD_ID).remove(KEY_EXPECTED_SHA256).apply()
                 return false
             }
             val index = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
@@ -252,6 +261,14 @@ object MAsistenInAppUpdater {
     fun installPending(context: Context, requestPermission: Boolean): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val uriText = prefs.getString(KEY_PENDING_URI, null) ?: return false
+        if (!isDownloadedApkAuthentic(context, uriText)) {
+            prefs.edit()
+                .remove(KEY_PENDING_URI)
+                .remove(KEY_DOWNLOAD_ID)
+                .remove(KEY_EXPECTED_SHA256)
+                .apply()
+            return false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             if (requestPermission) {
                 context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -264,8 +281,36 @@ object MAsistenInAppUpdater {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            prefs.edit().remove(KEY_PENDING_URI).remove(KEY_DOWNLOAD_ID).apply()
+            prefs.edit().remove(KEY_PENDING_URI).remove(KEY_DOWNLOAD_ID).remove(KEY_EXPECTED_SHA256).apply()
             true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Fail closed unless the downloaded APK exactly matches the SHA-256 value
+     * published alongside the version manifest on the trusted update branch.
+     * Android additionally enforces the installed package signing identity.
+     */
+    private fun isDownloadedApkAuthentic(context: Context, uriText: String): Boolean {
+        val expected = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_EXPECTED_SHA256, null)
+            ?.lowercase()
+            ?: return false
+        if (!expected.matches(Regex("^[a-f0-9]{64}$"))) return false
+
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            context.contentResolver.openInputStream(Uri.parse(uriText))?.use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            } ?: return false
+            digest.digest().joinToString("") { "%02x".format(it) } == expected
         } catch (_: Exception) {
             false
         }

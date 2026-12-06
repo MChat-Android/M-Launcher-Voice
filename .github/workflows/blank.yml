@@ -249,11 +249,14 @@ jobs:
           set -euo pipefail
           test -s /tmp/m-asisten-update/masisten.apk
           cp /tmp/m-asisten-update/masisten.apk masisten.apk
+          SHA256="$(sha256sum masisten.apk | awk '{print $1}')"
+          test "${#SHA256}" -eq 64
           cat > version.json <<EOF
           {
             "versionName": "3.1",
             "versionCode": ${VERSION_CODE},
-            "apkUrl": "https://raw.githubusercontent.com/MChat-Android/M-Launcher-Voice/app-updates/masisten.apk"
+            "apkUrl": "https://raw.githubusercontent.com/MChat-Android/M-Launcher-Voice/app-updates/masisten.apk",
+            "sha256": "${SHA256}"
           }
           EOF
           git config user.name "github-actions[bot]"
