@@ -1340,10 +1340,6 @@ private fun MLauncherHome(
     var adminPaymentRows by remember { mutableStateOf(listOf<String>()) }
     var adminAuditEvents by remember { mutableStateOf(listOf<String>()) }
     var expandedPrivacySection by remember { mutableStateOf<String?>(null) }
-    val Navy = Color(0xFF07111F)
-    val Panel = Color(0xFF111F32)
-    val Cyan = Color(0xFF35D6E8)
-    val Muted = Color(0xFF9DB2C9)
     val isVipPlus = vipMembershipStatus.startsWith("VIP")
     val isPermanentVip = isVipPlus && vipMembershipPlan.contains("permanen", ignoreCase = true)
     val notificationContext = LocalContext.current
