@@ -2728,30 +2728,6 @@ private fun MLauncherHome(
                             lineHeight = 20.sp
                         )
                         Spacer(Modifier.height(14.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = if (isVipPlus) 10.dp else 0.dp,
-                    pressedElevation = if (isVipPlus) 14.dp else 0.dp
-                ),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D2932)),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(mAsistenUiText("STATUS KEANGGOTAAN", isEnglish), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(if (googleAccountEmail.isBlank()) "Hubungkan akun Google untuk memulai" else googleAccountName + " • " + vipMembershipStatus.replace("VIP+", "VIP"), color = Color.White, fontSize = 11.sp)
-                                }
-                                Spacer(Modifier.weight(1f))
-                                Text(vipMembershipStatus.replace("VIP+", "VIP"), color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
                         if (googleAccountEmail.isBlank()) {
                             Button(onClick = onGoogleSignIn, modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF202124))) {
