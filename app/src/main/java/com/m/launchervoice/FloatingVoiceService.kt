@@ -1588,7 +1588,7 @@ class FloatingVoiceService : Service() {
         // pembacaan informasi, dan tindakan lanjutan hanya diproses pada mode VIP.
         if (!vipMode) {
             val simpleOpen = Regex(
-                "^(?:buka|bukakan|jalankan|open|launch|start)\\\\s+(?:aplikasi\\\\s+)?(.+)$"
+                "^(?:buka|bukakan|jalankan|open|launch|start)\\s+(?:aplikasi\\s+)?(.+)$"
             ).matchEntire(text)?.groupValues?.get(1)?.trim()
 
             if (simpleOpen.isNullOrBlank()) {
