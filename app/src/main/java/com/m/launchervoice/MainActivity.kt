@@ -85,6 +85,7 @@ object VipEntitlementCache {
     private const val KEY_VERIFIED_AT = "verified_at"
     private const val KEY_VERIFIED_ELAPSED = "verified_elapsed"
     private const val KEY_VERIFIED_BOOT = "verified_boot"
+    private const val KEY_REMAINING_VALIDITY = "remaining_validity_ms"
     private const val OFFLINE_GRACE_MS = 30L * 24L * 60L * 60L * 1000L
 
     private fun currentBootCount(context: android.content.Context): Int {
@@ -126,6 +127,12 @@ object VipEntitlementCache {
             .putLong(KEY_VERIFIED_AT, System.currentTimeMillis())
             .putLong(KEY_VERIFIED_ELAPSED, android.os.SystemClock.elapsedRealtime())
             .putInt(KEY_VERIFIED_BOOT, currentBootCount(context))
+            // Simpan sisa masa berlaku berdasarkan waktu server saat verifikasi.
+            // Pemeriksaan offline selanjutnya memakai elapsedRealtime, bukan jam perangkat.
+            .putLong(
+                KEY_REMAINING_VALIDITY,
+                if (expiresAt > 0L) (expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) else 0L
+            )
             .putString("last_notified_state", if (active) "ACTIVE" else "INACTIVE")
             .apply()
         if (active && !admin && expiresAt > 0L) {
@@ -174,10 +181,12 @@ object VipEntitlementCache {
         val elapsedSinceVerification = elapsedNow - verifiedElapsed
         val verifiedAt = prefs.getLong(KEY_VERIFIED_AT, 0L)
         val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
-        val cacheLimit = if (expiresAt > 0L) expiresAt else verifiedAt + OFFLINE_GRACE_MS
+        val remainingValidity = prefs.getLong(KEY_REMAINING_VALIDITY, -1L)
+        val membershipStillValid = expiresAt <= 0L ||
+            (remainingValidity > 0L && elapsedSinceVerification < remainingValidity)
         return verifiedAt > 0L &&
             elapsedSinceVerification <= OFFLINE_GRACE_MS &&
-            (expiresAt <= 0L || System.currentTimeMillis() < cacheLimit)
+            membershipStillValid
     }
 
     fun isAdmin(context: android.content.Context, uid: String): Boolean {
