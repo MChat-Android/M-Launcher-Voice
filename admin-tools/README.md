@@ -1,70 +1,89 @@
-# M Asisten — alat admin VIP+
+# M Asisten — alat operator admin
 
-Alat ini berjalan di komputer admin tepercaya, **bukan di aplikasi Android**. Firebase Admin SDK memakai kredensial server dan melewati Firestore Security Rules. Jangan pernah memasukkan service-account JSON ke APK, GitHub repository, atau membagikannya kepada pengguna.
+Alat di folder ini adalah utilitas Node.js untuk operator tepercaya. Alat ini berjalan di lingkungan privat, terpisah dari APK Android, dan menggunakan Firebase Admin SDK. Kredensial service account memiliki hak istimewa tinggi: jangan pernah menanamkannya di APK, mengunggah file JSON kredensial ke repository, atau membagikannya kepada pengguna.
 
-## Persiapan satu kali
+Aplikasi Android juga memiliki panel Admin untuk memantau dan memproses data sesuai hak akses akun admin. Utilitas di folder ini merupakan jalur operasional tambahan untuk tugas admin tertentu, bukan pengganti panel dalam aplikasi.
 
-1. Di Firebase Console, buka **Project settings → Service accounts**.
-2. Buat/unduh private service-account key hanya untuk komputer admin. Simpan di luar folder repository dan jangan unggah ke GitHub.
-3. Pasang Node.js 18 atau lebih baru.
-4. Dari folder `admin-tools`, jalankan `npm install`.
-5. Atur variabel lingkungan `GOOGLE_APPLICATION_CREDENTIALS` ke lokasi file JSON tersebut.
+## Kondisi paket VIP saat ini
 
-Contoh Linux/macOS:
+Aplikasi saat ini menampilkan satu paket pembelian:
+
+- **VIP Permanen**
+- Harga normal: **Rp150.000**
+- Diskon: **50%**
+- Harga pembayaran: **Rp75.000**
+
+Nama paket internal yang digunakan pada data dan validasi adalah `VIP+ Permanen`. `vip-admin.js` menerima verifikasi pembayaran untuk paket tersebut dengan nominal tepat **75000**. Jangan mengubah harga atau nama internal hanya pada satu tempat.
+
+## Persiapan lingkungan operator
+
+1. Gunakan komputer atau lingkungan privat yang hanya diakses operator tepercaya.
+2. Di Firebase Console, buka **Project settings → Service accounts**.
+3. Siapkan service-account key secara privat dan simpan di luar folder repository.
+4. Pasang Node.js 18 atau lebih baru.
+5. Dari folder `admin-tools`, pasang dependensi:
+   
+   ```bash
+   npm ci
+   ```
+
+6. Atur `GOOGLE_APPLICATION_CREDENTIALS` ke lokasi file JSON privat tersebut.
+
+Linux/macOS:
 
 ```bash
 export GOOGLE_APPLICATION_CREDENTIALS="/lokasi-aman/firebase-admin-key.json"
-npm install
 ```
 
 Windows PowerShell:
 
 ```powershell
 $env:GOOGLE_APPLICATION_CREDENTIALS="C:\lokasi-aman\firebase-admin-key.json"
-npm install
 ```
 
-## Publikasikan Firestore Rules
+Jalankan perintah dari direktori `admin-tools`, kecuali jika contoh secara eksplisit menggunakan path `admin-tools/vip-admin.js`.
 
-Sebelum panel admin di APK dipakai, publikasikan isi file `firestore.rules` ke Firebase:
+## Perintah yang tersedia
 
-1. Buka Firebase Console dan pilih proyek M Asisten.
-2. Masuk ke **Build → Firestore Database → Rules**.
-3. Ganti isi editor dengan isi file `firestore.rules` dari repository ini.
-4. Klik **Publish** dan pastikan tidak ada pesan kesalahan.
+### Mengatur admin utama
 
-Aturan terbaru mengizinkan akun dengan custom claim `admin: true` membaca permintaan pembayaran dan profil VIP pelanggan. Pengguna biasa tetap hanya dapat membaca profilnya sendiri dan tidak dapat mengaktifkan VIP atau mengubah status pembayaran.
+Akun admin utama yang diizinkan oleh skrip adalah `m.suara.pintar@gmail.com`.
 
-Panel admin sudah tersedia di aplikasi pada menu VIP+ setelah token akun memuat custom claim admin. Panel menampilkan paket, nominal, nama pengirim, email, referensi transfer, dan waktu pengajuan. Verifikasi tetap wajib didahului pemeriksaan mutasi SeaBank secara manual.
+Setelah akun tersebut sudah ada di Firebase Authentication:
 
-## Jadikan akun sebagai admin
+```bash
+node vip-admin.js set-primary-admin
+```
 
-Pengguna harus sudah masuk ke M Asisten dan akun Firebase Authentication-nya sudah ada. Ambil UID dari Firebase Console → Authentication → Users, lalu:
+Atau gunakan UID akun tersebut:
 
 ```bash
 node vip-admin.js set-admin UID_FIREBASE
 ```
 
-Setelah claim dipasang, admin perlu keluar-masuk akun atau memperbarui token ID. Jangan memberi claim admin kepada akun pelanggan.
+Skrip memastikan hanya akun email admin utama yang dapat memegang claim `admin: true`, dan mencabut claim admin dari akun lain yang ditemukan. Setelah perubahan claim, admin perlu memperbarui token ID atau keluar dan masuk kembali.
 
-Untuk mencabut hak admin:
+Untuk mencabut claim admin dari UID:
 
 ```bash
 node vip-admin.js remove-admin UID_FIREBASE
 ```
 
-## Verifikasi pembayaran
+### Verifikasi permintaan pembayaran
 
-1. Periksa mutasi SeaBank secara manual dan cocokkan nominal, tanggal, serta nama pengirim/referensi dengan permintaan pembayaran di Firestore → `vip_payment_requests`.
-2. Pastikan akun pelanggan sudah pernah masuk ke M Asisten sehingga dokumen `vip_members/{uid}` terbentuk.
-3. Ambil ID dokumen permintaan pembayaran (bukan UID pengguna), lalu jalankan:
+Pembayaran pelanggan tetap harus dicocokkan dengan mutasi SeaBank secara manual. Jangan melakukan verifikasi hanya berdasarkan keterangan yang dikirim pelanggan.
+
+Atur UID admin utama untuk pemeriksaan operator:
 
 ```bash
 export M_ASISTEN_ADMIN_UID="UID_ADMIN_FIREBASE"
-node vip-admin.js verify ID_DOKUMEN_PERMINTAAN "Transfer cocok dengan mutasi SeaBank"
 ```
 
-Skrip memeriksa status harus `PENDING_REVIEW`, memvalidasi pasangan paket/nominal, lalu dalam satu transaksi mengubah permintaan menjadi `VERIFIED` dan mengaktifkan membership. Masa aktif dihitung sejak verifikasi: 7, 30, atau 365 hari; Lifetime tidak memiliki tanggal kedaluwarsa.
+Verifikasi permintaan berdasarkan ID dokumen pada koleksi `vip_payment_requests`:
+
+```bash
+node vip-admin.js verify ID_DOKUMEN_PERMINTAAN "Transfer cocok dengan mutasi SeaBank"
+```
 
 Jika pembayaran tidak cocok:
 
@@ -72,11 +91,43 @@ Jika pembayaran tidak cocok:
 node vip-admin.js reject ID_DOKUMEN_PERMINTAAN "Nominal atau referensi transfer tidak cocok"
 ```
 
-Skrip tidak menerima bukti transfer otomatis dan tidak memeriksa mutasi bank. Pemeriksaan rekening tetap dilakukan manusia. Jangan mengaktifkan VIP hanya berdasarkan klaim pelanggan.
+Skrip hanya menerima permintaan berstatus `PENDING_REVIEW`, memeriksa bahwa paket internal adalah `VIP+ Permanen` dan nominalnya tepat Rp75.000, serta memastikan operator adalah admin utama. Verifikasi memperbarui data permintaan dan keanggotaan dalam transaksi Firestore serta menghapus penanda pending akun tersebut.
 
-## Batasan saat ini
+### Pemberian VIP manual
 
-- Ini adalah alat operasional admin, bukan panel admin di dalam aplikasi.
-- Pengunggahan bukti transfer belum tersedia.
-- Admin SDK tidak dapat dijalankan dari APK dan kredensialnya tidak boleh ditanam di aplikasi.
-- Jalankan dari lingkungan privat dan hapus/rotasi key jika pernah terekspos.
+Untuk memberikan VIP permanen secara manual kepada akun yang sudah pernah masuk ke aplikasi dan memiliki dokumen `vip_members/{uid}`:
+
+```bash
+node vip-admin.js grant-permanent pengguna@example.com
+```
+
+Untuk akses sementara khusus pengujian:
+
+```bash
+node vip-admin.js grant-temporary pengguna@example.com 3
+```
+
+Akses sementara diberi penanda `testMode: true` dan bukan pembayaran pelanggan. Jangan menggunakan perintah ini untuk menggantikan proses verifikasi pembayaran.
+
+## Notifikasi admin
+
+`notify-admin.js` dijalankan oleh workflow GitHub Actions terjadwal setiap lima menit. Workflow menggunakan secret `FIREBASE_SERVICE_ACCOUNT_JSON`, memeriksa perubahan status akun/pembayaran, dan mengirim push notification ke perangkat admin yang terdaftar pada `admin_devices/{uid}`.
+
+Event yang sudah terkirim dicatat di `admin_notification_events` untuk mencegah pengiriman ulang. Riwayat notifikasi disimpan di `admin_notifications`. Status pemeriksaan terakhir disimpan di `admin_notification_state`.
+
+Jangan menjalankan skrip ini dari perangkat pelanggan atau menaruh kredensial Firebase Admin di aplikasi Android.
+
+## Firestore Rules
+
+Aturan Firestore berada di file root repository `firestore.rules`, dengan konfigurasi target di `firebase.json`. Pengujian aturan berada di `security-tests/` dan dijalankan pada workflow keamanan.
+
+Perubahan atau deployment rules harus melalui pemeriksaan dan persetujuan tersendiri. Pastikan proyek tujuan adalah `m-messenger-9d903`. Jangan menganggap perubahan file lokal otomatis sudah diterapkan ke Firebase.
+
+## Batasan dan catatan keamanan
+
+- Alat ini tidak menerima atau mengunggah bukti transfer pelanggan.
+- Alat ini tidak membaca mutasi SeaBank secara otomatis.
+- Firebase Admin SDK dapat melewati Firestore Security Rules; jalankan hanya sebagai operator tepercaya.
+- Jangan pernah menyimpan service-account JSON, private key, password, atau token di source code.
+- Jika kredensial pernah terekspos, cabut dan rotasi key melalui Firebase Console.
+- Jangan mengubah nominal atau daftar paket tanpa menyelaraskan aplikasi Android, alat admin, dokumentasi, dan pengujian.
