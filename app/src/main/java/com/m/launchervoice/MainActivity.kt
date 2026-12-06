@@ -1148,7 +1148,14 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, dan aplikasi lain yang tersedia di ponsel." to "WhatsApp, Instagram, Facebook, YouTube, Chrome, Google Maps, Gmail, TikTok, Telegram, Spotify, and other apps available on your phone.",
         "KEBIJAKAN & PRIVASI" to "POLICY & PRIVACY",
         "PANEL ADMIN VIP" to "VIP ADMIN PANEL",
-        "Cocokkan pembayaran dengan mutasi SeaBank secara manual sebelum verifikasi." to "Manually match the payment with the SeaBank transaction record before approval.",
+        "QRIS STATIS" to "STATIC QRIS",
+        "Nama merchant" to "Merchant name",
+        "Pindai QRIS dan masukkan nominal tepat Rp75.000." to "Scan the QRIS code and enter exactly Rp75,000.",
+        "Nama pembayar" to "Payer name",
+        "ID transaksi QRIS (opsional)" to "QRIS transaction ID (optional)",
+        "KIRIM KONFIRMASI PEMBAYARAN" to "SUBMIT PAYMENT CONFIRMATION",
+        "PEMBAYARAN QRIS" to "QRIS PAYMENT",
+        "Cocokkan pembayaran QRIS M Digi Studio dengan riwayat transaksi merchant secara manual sebelum verifikasi." to "Manually match the M Digi Studio QRIS payment with the merchant transaction history before approval.",
         "SIMULASI MASA AKTIF VIP" to "VIP MEMBERSHIP PERIOD SIMULATION",
         "Uji masa aktif VIP Permanen secara lokal. Tidak membuat transaksi, tidak mengubah Firestore, dan tidak mengaktifkan akun." to "Test the permanent VIP duration locally. This does not create a transaction, change Firestore, or activate an account.",
         "UJI VIP PERMANEN" to "TEST PERMANENT VIP",
@@ -1165,17 +1172,17 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "Membuka Pengaturan ponsel" to "Open phone Settings",
         "KEUNTUNGAN VIP" to "VIP BENEFITS",
         "PILIHAN PAKET" to "PLAN OPTIONS",
-        "PEMBAYARAN TRANSFER BANK" to "BANK TRANSFER PAYMENT",
-        "Nomor rekening" to "Account number",
-        "Nama penerima: M Asisten" to "Recipient name: M Asisten",
-        "Nama pemilik rekening terdaftar: Muhamad Soleh" to "Registered account holder: Muhamad Soleh",
+        "PEMBAYARAN QRIS" to "QRIS PAYMENT",
+        "Nama merchant" to "Merchant name",
+        "Nama penerima QRIS: M Digi Studio" to "QRIS recipient: M Digi Studio",
+        "Pindai QRIS dan masukkan nominal tepat Rp75.000." to "Scan the QRIS code and enter exactly Rp75,000.",
         "BUKTI PEMBAYARAN" to "PAYMENT PROOF",
-        "Siapkan bukti transfer yang jelas. Fitur lampiran langsung belum tersedia, jadi kirimkan foto atau PDF bukti transfer ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi." to "Prepare a clear transfer receipt. Direct attachments are not yet supported in the app, so email a photo or PDF of the receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
+        "Simpan bukti pembayaran QRIS. Fitur lampiran langsung belum tersedia, jadi kirimkan tangkapan layar atau PDF bukti transaksi ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
         "INFORMASI AKTIVASI VIP" to "VIP ACTIVATION INFORMATION",
-        "Setelah bukti pembayaran dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa pembayaran Anda. Jika bukti dan pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah hasil pemeriksaan admin menyatakan pembayaran valid. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com." to "After emailing your payment receipt to the official address and submitting the payment confirmation in the app, the admin will review your payment. If the receipt and payment are confirmed valid, VIP+ will be activated within a maximum of 24 hours after the admin confirms the payment is valid. If it is not active after that period, contact m.suara.pintar@gmail.com.",
-        "Nama pengirim sesuai rekening" to "Sender name as shown on bank account",
-        "Nomor referensi transfer (opsional)" to "Transfer reference number (optional)",
-        "KIRIM KONFIRMASI TRANSFER" to "SUBMIT TRANSFER CONFIRMATION",
+        "Setelah bukti pembayaran QRIS dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa riwayat transaksi merchant. Jika pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah pemeriksaan admin. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com." to "After emailing your QRIS receipt to the official address and submitting the payment confirmation in the app, the admin will review the merchant transaction history. If the payment is confirmed valid, VIP will be activated within a maximum of 24 hours after admin review. If it is not active after that period, contact m.suara.pintar@gmail.com.",
+        "Nama pembayar" to "Payer name",
+        "ID transaksi QRIS (opsional)" to "QRIS transaction ID (optional)",
+        "KIRIM KONFIRMASI PEMBAYARAN" to "SUBMIT PAYMENT CONFIRMATION",
         "TUTUP" to "CLOSE",
         "KEBIJAKAN PRIVASI M ASISTEN" to "M ASISTEN PRIVACY POLICY",
         "Ketuk setiap bagian untuk membaca penjelasan lengkap mengenai data, izin, akun, dan layanan yang digunakan M Asisten." to "Tap each section to read details about the data, permissions, accounts, and services used by M Asisten"
@@ -2170,7 +2177,7 @@ private fun MLauncherHome(
                 "4. Aplikasi terpasang dan perintah membuka aplikasi" to "Untuk menampilkan daftar aplikasi dan menemukan aplikasi yang Anda sebutkan melalui perintah suara, M Asisten membaca nama aplikasi dan informasi komponen peluncur yang tersedia pada perangkat. Pencarian ini dilakukan di perangkat untuk menampilkan atau membuka aplikasi yang dipilih. Informasi daftar aplikasi tersebut tidak dikirim sebagai daftar ke Firebase oleh fitur launcher. Aplikasi tujuan dibuka melalui mekanisme Android; setelah dibuka, penggunaan dan pengumpulan data oleh aplikasi tujuan mengikuti kebijakan privasi masing-masing pengembang.",
                 "5. Izin perangkat" to "Izin mikrofon digunakan untuk perintah suara dan standby VIP. Izin kamera digunakan untuk mengendalikan lampu kilat sebagai senter, bukan untuk mengambil foto atau video melalui fitur senter. Izin tampil di atas aplikasi lain digunakan untuk menampilkan widget mengambang. Layanan latar depan dan notifikasi digunakan untuk menjaga layanan suara tetap terlihat ketika aktif. Izin Wake Lock membantu perangkat tetap aktif selama standby suara berjalan dan dapat menambah konsumsi baterai. Izin internet dan status jaringan digunakan untuk login, pemeriksaan keanggotaan, pengiriman permintaan VIP+, serta layanan Google yang diperlukan. Izin perubahan pengaturan sistem hanya digunakan ketika Anda meminta fungsi yang memerlukan perubahan pengaturan, seperti kecerahan layar. Izin alarm digunakan untuk fungsi alarm jika tersedia dan diminta. Anda dapat mengelola atau mencabut izin melalui Pengaturan Android; pencabutan izin dapat membuat fitur terkait tidak berfungsi.",
                 "6. Akun Google, Firebase, dan keanggotaan VIP" to "Jika Anda memilih masuk dengan Google, M Asisten menggunakan Google Sign-In dan Firebase Authentication untuk mengautentikasi akun. Aplikasi dapat menyimpan ID pengguna, nama tampilan, alamat email, penyedia login, serta waktu login/pembaruan pada layanan Firebase. Data keanggotaan seperti status aktif, paket, masa berlaku, dan informasi pemeriksaan admin diproses melalui Cloud Firestore agar status VIP+ dapat ditampilkan dan diverifikasi. Sebagian status keanggotaan dapat disimpan sementara di perangkat untuk mendukung pemeriksaan akses saat koneksi tidak tersedia. Cache lokal terikat pada akun dan dibatasi oleh masa berlaku atau batas verifikasi yang diterapkan aplikasi.",
-                "7. Pembayaran VIP dan pembagian data" to "Pembayaran VIP pada versi ini dilakukan melalui transfer manual SeaBank dan diperiksa oleh admin. Saat Anda mengirim konfirmasi, aplikasi mengirim ID akun, nama dan email akun yang tersedia, paket yang dipilih, nominal, metode pembayaran, nama pengirim, referensi transfer jika diisi, serta status dan waktu permintaan ke Cloud Firestore. Admin yang berwenang dapat melihat data yang diperlukan untuk mencocokkan mutasi dan memutuskan verifikasi atau penolakan. Aplikasi tidak memproses nomor kartu, PIN, kata sandi bank, atau OTP dan saat ini tidak menyediakan unggahan bukti transfer. Jangan mengirim data rahasia perbankan melalui kolom konfirmasi.",
+                "7. Pembayaran VIP dan pembagian data" to "Pembayaran VIP pada versi ini dilakukan melalui QRIS statis atas nama M Digi Studio dan diperiksa secara manual oleh admin. Saat Anda mengirim konfirmasi, aplikasi mengirim ID akun, nama dan email akun yang tersedia, paket yang dipilih, nominal, metode pembayaran, nama pengirim, referensi transfer jika diisi, serta status dan waktu permintaan ke Cloud Firestore. Admin yang berwenang dapat melihat data yang diperlukan untuk mencocokkan mutasi dan memutuskan verifikasi atau penolakan. Aplikasi tidak memproses nomor kartu, PIN, kata sandi bank, atau OTP dan saat ini tidak menyediakan unggahan bukti transfer. Jangan mengirim data rahasia perbankan melalui kolom konfirmasi.",
                 "8. Iklan dan layanan pihak ketiga" to "Kode aplikasi menyertakan Google Mobile Ads SDK. Versi saat ini menggunakan ID aplikasi dan unit iklan pengujian milik Google untuk pengembangan/pengujian, bukan ID iklan produksi milik M Asisten. SDK atau layanan Google dapat memproses informasi perangkat, diagnostik, interaksi iklan, atau pengenal yang diizinkan sistem untuk menyediakan dan mengukur layanan sesuai konfigurasi serta kebijakan Google. Google Sign-In, Firebase Authentication, dan Cloud Firestore juga memproses data yang diperlukan untuk fungsi akun dan keanggotaan. Data dapat diproses oleh penyedia layanan tersebut sesuai ketentuan privasi mereka. M Asisten tidak menjual data pribadi pengguna.",
                 "9. Penyimpanan, keamanan, dan masa retensi" to "Pengaturan tertentu dan cache keanggotaan disimpan secara lokal pada perangkat. Data akun, keanggotaan, dan permintaan pembayaran yang diperlukan untuk layanan disimpan pada layanan Firebase yang digunakan aplikasi. Data dikirim melalui koneksi layanan yang disediakan Google/Firebase; akses ke data dibatasi oleh autentikasi dan aturan keamanan layanan. Tidak ada sistem elektronik yang dapat dijamin 100% bebas risiko, sehingga pengguna tetap perlu menjaga keamanan perangkat dan akun Google. Data disimpan selama diperlukan untuk menyediakan layanan, memeriksa transaksi, menjaga keamanan, dan memenuhi kewajiban yang berlaku. Jangka retensi khusus untuk arsip transaksi dan penghapusan data akan ditetapkan dan diumumkan sebelum layanan dirilis secara publik.",
                 "10. Hak pengguna dan penghapusan data" to "Anda dapat berhenti menggunakan fitur suara, menonaktifkan widget, keluar dari akun Google melalui aplikasi, atau mencabut izin perangkat melalui Pengaturan Android. Keluar dari akun tidak sama dengan menghapus data akun di server. Mekanisme permintaan penghapusan akun dan data secara menyeluruh, termasuk jalur dari luar aplikasi, belum tersedia pada versi pengembangan ini dan harus diselesaikan sebelum rilis publik apabila pembuatan akun tetap disediakan. Permintaan penghapusan nantinya akan mencakup data akun dan data terkait pada layanan Firebase, dengan pengecualian terbatas jika penyimpanan diwajibkan untuk keamanan, pencegahan penyalahgunaan, atau kewajiban hukum. Jangan menganggap data server telah terhapus hanya dengan menghapus aplikasi dari perangkat.",
@@ -2187,7 +2194,7 @@ private fun MLauncherHome(
                 "4. Installed Apps and App Launch Commands" to "To display the app list and find an app mentioned in a voice command, M Asisten reads app names and launcher component information available on the device. This search takes place on the device to display or open the selected app. The launcher feature does not send the app list to Firebase. Target apps are opened through Android mechanisms; after an app is opened, its use and data collection are governed by that app developer’s own privacy policy.",
                 "5. Device Permissions" to "Microphone permission is used for voice commands and VIP standby. Location permission is used only when you ask M Asisten to find the device's current position; the app reads the device location and reports coordinates, and may open the coordinates in a map app when requested. Camera permission is used to control the flash as a flashlight, not to take photos or videos through the flashlight feature. Display-over-other-apps permission is used to show the floating widget. Foreground service and notification permissions are used to keep the voice service visible while active. Wake Lock permission helps keep the device awake while voice standby is running and may increase battery consumption. Internet and network-state permissions are used for sign-in, membership checks, VIP+ requests, and required Google services. Permission to modify system settings is used only when you request a function that requires a settings change, such as screen brightness. Alarm permission is used for alarm functions when available and requested. You can manage or revoke permissions in Android Settings; revoking a permission may cause the related feature to stop working.",
                 "6. Google Account, Firebase, and VIP Membership" to "If you choose to sign in with Google, M Asisten uses Google Sign-In and Firebase Authentication to authenticate your account. The app may store your user ID, display name, email address, sign-in provider, and sign-in or update time through Firebase services. Membership data such as active status, plan, expiration date, and administrator verification information is processed through Cloud Firestore so VIP+ status can be displayed and verified. Some membership status information may be temporarily stored on the device to support access checks when a connection is unavailable. The local cache is tied to your account and limited by the expiration date or verification limits enforced by the app.",
-                "7. VIP Payments and Data Sharing" to "In this version, VIP payments are made by manual SeaBank bank transfer and reviewed by an administrator. When you submit a payment confirmation, the app sends your account ID, available account name and email, selected plan, amount, payment method, sender name, transfer reference if provided, and request status and time to Cloud Firestore. Authorized administrators can view the information needed to match the transfer with bank transaction records and decide whether to approve or reject the request. The app does not process card numbers, bank PINs, bank passwords, or OTPs, and it currently does not provide an in-app payment receipt upload feature. Do not submit confidential banking information in the confirmation fields.",
+                "7. VIP Payments and Data Sharing" to "In this version, VIP payments are made using a static QRIS code under the name M Digi Studio and reviewed manually by an administrator. When you submit a payment confirmation, the app sends your account ID, available account name and email, selected plan, amount, payment method, sender name, transfer reference if provided, and request status and time to Cloud Firestore. Authorized administrators can view the information needed to match the transfer with bank transaction records and decide whether to approve or reject the request. The app does not process card numbers, bank PINs, bank passwords, or OTPs, and it currently does not provide an in-app payment receipt upload feature. Do not submit confidential banking information in the confirmation fields.",
                 "8. Advertising and Third-Party Services" to "The application code includes the Google Mobile Ads SDK. The current version uses Google test app and ad unit IDs for development and testing, not M Asisten production advertising IDs. The SDK or Google services may process device information, diagnostics, ad interactions, or identifiers permitted by the system to provide and measure services in accordance with their configuration and Google policies. Google Sign-In, Firebase Authentication, and Cloud Firestore also process data required for account and membership features. Data may be processed by these service providers under their respective privacy terms. M Asisten does not sell users’ personal data.",
                 "9. Storage, Security, and Retention" to "Certain settings and membership cache data are stored locally on your device. Account, membership, and payment request data required to provide the service are stored in the Firebase services used by the app. Data is transmitted through connections provided by Google and Firebase; access is restricted through authentication and service security rules. No electronic system can be guaranteed to be 100% risk-free, so users should protect their devices and Google accounts. Data is retained for as long as necessary to provide the service, review transactions, maintain security, and meet applicable obligations. Specific retention periods for transaction records and data deletion procedures will be established and announced before public release.",
                 "10. User Rights and Data Deletion" to "You can stop using voice features, disable the floating widget, sign out of your Google account through the app, or revoke device permissions in Android Settings. Signing out is not the same as deleting account data from the server. A complete account and data deletion request process, including a method available outside the app, is not yet available in this development version and must be completed before public release if account creation remains available. Future deletion requests will cover account data and related data in Firebase services, subject to limited exceptions where retention is required for security, abuse prevention, or legal obligations. Do not assume server data has been deleted simply by uninstalling the app.",
@@ -2260,7 +2267,6 @@ private fun MLauncherHome(
                         }
                     }
             }
-
 
             Spacer(Modifier.height(8.dp))
             Text(
@@ -2494,7 +2500,7 @@ private fun MLauncherHome(
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Cyan)) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text(mAsistenUiText("PANEL ADMIN VIP", isEnglish), color = Cyan, fontWeight = FontWeight.ExtraBold)
-                                    Text(mAsistenUiText("Cocokkan pembayaran dengan mutasi SeaBank secara manual sebelum verifikasi.", isEnglish), color = Muted, fontSize = 10.sp)
+                                    Text(mAsistenUiText("Cocokkan pembayaran dengan mutasi QRIS secara manual sebelum verifikasi.", isEnglish), color = Muted, fontSize = 10.sp)
                         OutlinedButton(
                             onClick = { refreshAdminDashboard() },
                             enabled = !adminDashboardLoading,
@@ -2828,13 +2834,19 @@ private fun MLauncherHome(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text(mAsistenUiText("SeaBank", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(mAsistenUiText("QRIS STATIS", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(8.dp))
+                                Image(
+                                    painter = painterResource(id = R.drawable.qris_m_asisten),
+                                    contentDescription = "QRIS M Digi Studio",
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(vertical = 4.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(mAsistenUiText("Nama merchant", isEnglish), color = Muted, fontSize = 10.sp)
+                                Text("M Digi Studio", color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                                 Spacer(Modifier.height(5.dp))
-                                Text(mAsistenUiText("Nomor rekening", isEnglish), color = Muted, fontSize = 10.sp)
-                                Text(mAsistenUiText("901023118338", isEnglish), color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                                Spacer(Modifier.height(5.dp))
-                                Text(mAsistenUiText("Nama penerima: M Asisten", isEnglish), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text(mAsistenUiText("Nama pemilik rekening terdaftar: Muhamad Soleh", isEnglish), color = Muted, fontSize = 10.sp)
+                                Text(mAsistenUiText("Pindai QRIS dan masukkan nominal tepat Rp75.000.", isEnglish), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -2925,11 +2937,12 @@ private fun MLauncherHome(
                                         "displayName" to (user.displayName ?: ""),
                                         "plan" to selectedVipPlan,
                                         "amountIdr" to amount,
-                                        "paymentMethod" to "SEABANK_TRANSFER",
-                                        "bankName" to "SeaBank",
-                                        "accountNumber" to "901023118338",
-                                        "accountBrandName" to "M Asisten",
-                                        "registeredAccountHolder" to "Muhamad Soleh",
+                                        "paymentMethod" to "QRIS_STATIC",
+                                        "paymentProvider" to "QRIS",
+                                        "merchantName" to "M Digi Studio",
+                                        "qrisType" to "STATIC",
+
+                                        
                                         "payerName" to payerName.trim(),
                                         "transferReference" to transferReference.trim(),
                                         "status" to "PENDING_REVIEW",
@@ -3027,7 +3040,7 @@ private fun MLauncherHome(
                             Text(mAsistenUiText("• $item", isEnglish), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 3.dp))
                         }
                         Text(
-                            "Langkah: pilih paket, transfer sesuai nominal, lalu kirim konfirmasi dengan nama pengirim. Nomor referensi membantu pencocokan transaksi. Ini belum mengunggah bukti transfer. Permintaan akan berstatus menunggu pemeriksaan admin; VIP hanya diaktifkan setelah pembayaran diverifikasi dan status keanggotaan diperbarui oleh server. Jangan mengirim data rahasia seperti PIN, OTP, atau kata sandi.",
+                            "Langkah: pilih paket, pindai QRIS M Digi Studio, bayar tepat Rp75.000, lalu kirim konfirmasi dengan nama pembayar dan ID transaksi bila tersedia. Ini belum mengunggah bukti pembayaran. Permintaan akan berstatus menunggu pemeriksaan admin; VIP hanya diaktifkan setelah pembayaran diverifikasi dan status keanggotaan diperbarui oleh server. Jangan mengirim data rahasia seperti PIN, OTP, atau kata sandi.",
                             color = Muted,
                             fontSize = 10.sp,
                             lineHeight = 16.sp
@@ -3049,5 +3062,4 @@ private fun MLauncherHome(
         }
     }
 }
-
 
