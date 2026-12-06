@@ -2761,9 +2761,9 @@ private fun MLauncherHome(
                                 Text(mAsistenUiText("G   LANJUTKAN DENGAN GOOGLE", isEnglish), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Spacer(Modifier.height(15.dp))
-                        Spacer(Modifier.height(12.dp))
                         if (!showVipPaymentDetails) {
+                            Spacer(Modifier.height(15.dp))
+                            Spacer(Modifier.height(12.dp))
                             Button(
                                 onClick = { showVipPaymentDetails = true },
                                 modifier = Modifier.fillMaxWidth(),
