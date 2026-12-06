@@ -1,0 +1,56 @@
+name: Deploy M Asisten Firestore Rules
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_project:
+        description: "Ketik m-messenger-9d903 untuk mengonfirmasi target Firebase"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m-asisten-firestore-rules-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-rules:
+    if: ${{ inputs.confirm_project == 'm-messenger-9d903' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Firebase rules configuration
+        run: |
+          test -s firebase.json
+          test -s firestore.rules
+          node -e "const c=require('./firebase.json'); if(c.firestore?.rules !== 'firestore.rules') process.exit(1); console.log('Firestore rules target validated.')"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Prepare private Firebase credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "::error::Repository secret FIREBASE_SERVICE_ACCOUNT_JSON is missing."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
+          node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); console.log('Service account JSON is valid.')" "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+
+      - name: Deploy Firestore rules to the confirmed project
+        run: firebase deploy --only firestore:rules --project m-messenger-9d903 --non-interactive

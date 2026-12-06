@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function verifiedOwner(userId) {
+      return signedInAs(userId) && request.auth.token.email_verified == true;
+    }
+
+    function validDeviceId(value) {
+      return value is string
+        && value.size() >= 20
+        && value.size() <= 64
+        && value.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function validTrialDeviceId(value) {
+      return value is string
+        && value.size() >= 16
+        && value.size() <= 64
+        && value.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.get('admin', false) == true
+        && request.auth.token.email == 'm.suara.pintar@gmail.com';
+    }
+
+    function validVipPlan(plan, amount) {
+      return plan == 'VIP+ Permanen' && amount == 75000;
+    }
+
+    match /vip_payment_requests/{requestId} {
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'plan', 'amountIdr',
+          'paymentMethod', 'paymentProvider', 'merchantName', 'qrisType',
+          'payerName', 'transferReference', 'status', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/vip_payment_pending/$(request.auth.uid)).data.requestId == requestId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 128
+        && request.resource.data.plan is string
+        && request.resource.data.amountIdr is int
+        && validVipPlan(request.resource.data.plan, request.resource.data.amountIdr)
+        && request.resource.data.paymentMethod == 'QRIS_STATIC'
+        && request.resource.data.paymentProvider == 'QRIS'
+        && request.resource.data.merchantName == 'M Digi Studio'
+        && request.resource.data.qrisType == 'STATIC'
+        && request.resource.data.payerName is string
+        && request.resource.data.payerName.size() >= 2
+        && request.resource.data.payerName.size() <= 100
+        && request.resource.data.transferReference is string
+        && request.resource.data.transferReference.size() <= 120
+        && request.resource.data.status == 'PENDING_REVIEW'
+        && request.resource.data.createdAt == request.time;
+
+      allow read: if (request.auth != null && resource.data.uid == request.auth.uid) || isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'adminUid', 'reviewedAt', 'adminNote'
+        ])
+        && request.resource.data.status in ['VERIFIED', 'REJECTED']
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && (!('adminNote' in request.resource.data)
+          || (request.resource.data.adminNote is string
+            && request.resource.data.adminNote.size() <= 500));
+      allow delete: if false;
+    }
+
+    // One pending payment request per account. The client creates this lock
+    // atomically with its payment request; only an admin can release it.
+    match /vip_payment_pending/{userId} {
+      allow read: if signedInAs(userId) || isAdmin();
+      allow create: if verifiedOwner(userId)
+        && !exists(/databases/$(database)/documents/vip_payment_pending/$(userId))
+        && request.resource.data.keys().hasOnly(['uid', 'requestId', 'createdAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.requestId is string
+        && request.resource.data.requestId.size() >= 10
+        && request.resource.data.requestId.size() <= 128
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /vip_members/{userId} {
+      allow read: if signedInAs(userId) || isAdmin();
+
+      allow create: if verifiedOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'provider',
+          'lastLoginAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 128
+        && request.resource.data.provider == 'google'
+        && request.resource.data.lastLoginAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if (verifiedOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'email', 'displayName', 'provider', 'lastLoginAt', 'updatedAt'
+        ])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 128
+        && request.resource.data.provider == 'google'
+        && request.resource.data.lastLoginAt == request.time
+        && request.resource.data.updatedAt == request.time)
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'membershipStatus', 'membershipPlan', 'startedAt',
+            'expiresAt', 'verifiedPaymentRequestId', 'updatedAt',
+            'testMode', 'testPaymentRequestId'
+          ])
+          && request.resource.data.membershipStatus in ['ACTIVE', 'FREE']
+          && request.resource.data.updatedAt == request.time
+          // Admin app may remove legacy simulation markers during a real payment
+          // verification, but cannot create or modify those markers.
+          && (!('testMode' in request.resource.data)
+            || request.resource.data.testMode == resource.data.testMode)
+          && (!('testPaymentRequestId' in request.resource.data)
+            || request.resource.data.testPaymentRequestId == resource.data.testPaymentRequestId));
+
+      allow delete: if false;
+    }
+
+    // Trial hanya dapat dibuat sekali per akun dan sekali per Android ID.
+    // Waktu mulai wajib berasal dari server; dokumen tidak dapat diubah atau dihapus.
+    // Token perangkat admin hanya dapat didaftarkan oleh akun dengan custom claim admin.
+    // Riwayat notifikasi hanya dapat dibaca admin; klien tidak boleh membuat/mengubahnya.
+    match /admin_devices/{adminUid} {
+      allow read: if isAdmin() && signedInAs(adminUid);
+      allow create, update: if isAdmin()
+        && signedInAs(adminUid)
+        && request.resource.data.keys().hasOnly(['uid', 'token', 'platform', 'updatedAt'])
+        && request.resource.data.uid == adminUid
+        && request.resource.data.token is string
+        && request.resource.data.token.size() >= 20
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform == 'android'
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && signedInAs(adminUid);
+    }
+
+    match /admin_notifications/{notificationId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /trial_entitlements/{userId} {
+      allow read: if signedInAs(userId);
+
+      allow create: if verifiedOwner(userId)
+        && request.resource.data.keys().hasOnly(['uid', 'deviceId', 'startedAt'])
+        && request.resource.data.uid == userId
+        && validTrialDeviceId(request.resource.data.deviceId)
+        && request.resource.data.startedAt == request.time
+        && getAfter(/databases/$(database)/documents/trial_devices/$(request.resource.data.deviceId)).data.deviceId
+          == request.resource.data.deviceId;
+
+      allow update, delete: if false;
+    }
+
+    match /trial_devices/{deviceId} {
+      // Izinkan pemeriksaan ID yang belum diklaim tanpa membuka daftar perangkat.
+      allow get: if request.auth != null
+        && (!exists(/databases/$(database)/documents/trial_devices/$(deviceId))
+          || resource.data.deviceId == deviceId);
+      allow list: if false;
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['deviceId', 'startedAt'])
+        && validTrialDeviceId(deviceId)
+        && request.resource.data.deviceId == deviceId
+        && request.resource.data.startedAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow read: if signedInAs(userId);
+
+      allow create: if verifiedOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'memberId', 'displayName', 'activeDeviceId',
+          'deviceChangedAt', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.memberId is string
+        && request.resource.data.memberId.matches('^MA-[A-Z0-9]{10}$')
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 32
+        && validDeviceId(request.resource.data.activeDeviceId)
+        && request.resource.data.deviceChangedAt == request.time
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if verifiedOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'activeDeviceId', 'deviceChangedAt', 'updatedAt'
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 32
+        && validDeviceId(request.resource.data.activeDeviceId)
+        && request.resource.data.deviceChangedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      match /backups/{backupId} {
+        function isActiveDevice() {
+          return signedInAs(userId)
+            && get(/databases/$(database)/documents/users/$(userId))
+              .data.activeDeviceId == request.resource.data.deviceId;
+        }
+
+        allow read: if signedInAs(userId)
+          && get(/databases/$(database)/documents/users/$(userId))
+            .data.activeDeviceId == resource.data.deviceId;
+
+        allow create, update: if isActiveDevice()
+          && request.resource.data.keys().hasOnly([
+            'deviceId', 'schemaVersion', 'payload', 'updatedAt'
+          ])
+          && validDeviceId(request.resource.data.deviceId)
+          && request.resource.data.schemaVersion is int
+          && request.resource.data.payload is map
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.payload.keys().hasOnly([
+            'displayName', 'preferences'
+          ]);
+
+        allow delete: if signedInAs(userId)
+          && get(/databases/$(database)/documents/users/$(userId))
+            .data.activeDeviceId == resource.data.deviceId;
+      }
+    }
+  }
+}
