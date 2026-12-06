@@ -54,7 +54,8 @@ class FloatingVoiceService : Service() {
     private enum class AppOpenResult {
         OPENED,
         AMBIGUOUS,
-        NOT_FOUND
+        NOT_FOUND,
+        VIP_ONLY
     }
 
     private var vipMode = false
@@ -1622,7 +1623,25 @@ class FloatingVoiceService : Service() {
             ).matchEntire(text)?.groupValues?.get(1)?.trim()
 
             if (simpleOpen.isNullOrBlank()) {
-                showMessage("Mode Standar hanya dapat membuka aplikasi bawaan HP. Perintah detail tersedia pada mode VIP.")
+                showMessage("Aktifkan VIP untuk membukanya.")
+                return
+            }
+
+            // Perintah pengaturan dan kendali perangkat merupakan fitur VIP,
+            // bukan nama aplikasi bawaan yang perlu dicari.
+            val vipOnlyOpenTargets = setOf(
+                "pengaturan", "settings", "wifi", "wi fi", "pengaturan wifi",
+                "pengaturan wi fi", "bluetooth", "pengaturan bluetooth",
+                "hotspot", "hotspot seluler", "mode pesawat", "pengaturan lokasi",
+                "pengaturan suara", "pengaturan tampilan", "pengaturan keyboard",
+                "pengaturan akun", "pengaturan aksesibilitas", "pengaturan keamanan",
+                "pengaturan privasi", "pengaturan notifikasi", "pengaturan penyimpanan",
+                "pengaturan tanggal dan waktu", "pengaturan nfc", "opsi pengembang",
+                "tentang ponsel", "info hp", "kelola aplikasi", "penggunaan data",
+                "akses penggunaan aplikasi", "timer"
+            )
+            if (simpleOpen in vipOnlyOpenTargets) {
+                showMessage("Aktifkan VIP untuk membukanya.")
                 return
             }
 
@@ -1650,6 +1669,7 @@ class FloatingVoiceService : Service() {
                 AppOpenResult.OPENED -> showMessage("Membuka aplikasi bawaan $simpleOpen.")
                 AppOpenResult.AMBIGUOUS -> Unit
                 AppOpenResult.NOT_FOUND -> showMessage("Aplikasi bawaan $simpleOpen tidak ditemukan atau tidak tersedia pada perangkat ini.")
+                AppOpenResult.VIP_ONLY -> showMessage("Aktifkan VIP untuk membukanya.")
             }
             return
         }
@@ -4784,6 +4804,9 @@ class FloatingVoiceService : Service() {
                 )
 
             val best = candidates.firstOrNull() ?: return AppOpenResult.NOT_FOUND
+            if (!vipMode && !isBuiltInSystemApp(best.first.activityInfo.packageName)) {
+                return AppOpenResult.VIP_ONLY
+            }
             val equallyGood = candidates.filter { it.second == best.second }
             if (equallyGood.size > 1) {
                 val choices = equallyGood.take(3)
