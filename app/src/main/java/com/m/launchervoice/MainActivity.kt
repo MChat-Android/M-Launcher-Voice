@@ -2764,10 +2764,6 @@ private fun MLauncherHome(
                                 "Sapaan dan panduan suara khusus VIP saat widget digunakan",
                                 "Perintah suara untuk membuka aplikasi apa pun yang terpasang; penggunaan di dalam aplikasi tetap manual",
                                 "Widget mengambang dengan pilihan desain ikon premium",
-                                "Kendali Wi-Fi dan Bluetooth",
-                                "Kendali hotspot dan tethering",
-                                "Pengaturan volume suara",
-                                "Pengaturan kecerahan layar",
                                 "Membuka Pengaturan ponsel",
                                 "Layanan berbasis kecerdasan buatan khusus VIP"
                             ).forEach { benefit ->
