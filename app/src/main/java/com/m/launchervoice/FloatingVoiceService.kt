@@ -1924,7 +1924,7 @@ class FloatingVoiceService : Service() {
             )) ||
             asksPhoneSettings
         if (!vipMode && vipOnlyDeviceControl) {
-            showMessage("Fitur ini khusus VIP. Aktifkan VIP untuk menggunakan kendali Wi-Fi, Bluetooth, hotspot, volume, kecerahan, dan pengaturan ponsel.")
+            showMessage("Aktifkan VIP untuk membukanya.")
             return
         }
 
@@ -4658,7 +4658,7 @@ class FloatingVoiceService : Service() {
     private fun launchVipApp(intent: Intent) {
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null) {
-            showMessage("Aplikasi ini khusus VIP. Hubungkan akun Google dan aktifkan VIP.")
+            showMessage("Aktifkan VIP untuk membukanya.")
             return
         }
 
@@ -4690,7 +4690,7 @@ class FloatingVoiceService : Service() {
                         (expiresAt == 0L || expiresAt > System.currentTimeMillis())
                     VipEntitlementCache.save(this, user.uid, vipActive, expiresAt, false)
                     if (vipActive) openVipTarget()
-                    else showMessage("Aplikasi ini khusus VIP. Aktifkan VIP untuk membukanya.")
+                    else showMessage("Aktifkan VIP untuk membukanya.")
                 }
                 .addOnFailureListener { useOfflineEntitlement() }
         }
@@ -4812,9 +4812,7 @@ class FloatingVoiceService : Service() {
 
             val candidates = apps.mapNotNull { app ->
                 val targetPackage = app.activityInfo.packageName
-                if (targetPackage == packageName ||
-                    (!vipMode && !isBuiltInSystemApp(targetPackage))
-                ) {
+                if (targetPackage == packageName) {
                     null
                 } else {
                     val label = normalizeAppName(app.loadLabel(packageManager).toString())
