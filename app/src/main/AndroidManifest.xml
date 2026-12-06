@@ -72,6 +72,7 @@
     </queries>
 
     <application
+        android:name=".MAsistenApplication"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="M Asisten"
         android:icon="@mipmap/ic_launcher"
