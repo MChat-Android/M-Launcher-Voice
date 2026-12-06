@@ -1152,7 +1152,7 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "Nama merchant" to "Merchant name",
         "Pindai QRIS dan masukkan nominal tepat Rp75.000." to "Scan the QRIS code and enter exactly Rp75,000.",
         "Nama pengirim" to "Sender name",
-        "Simpan bukti pembayaran QRIS. Fitur lampiran langsung belum tersedia, jadi kirimkan tangkapan layar atau PDF bukti transaksi ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
+        "Setelah mengirim konfirmasi di aplikasi, kirim tangkapan layar atau PDF bukti pembayaran ke m.suara.pintar@gmail.com." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
         "Setelah bukti pembayaran QRIS dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa riwayat transaksi merchant. Jika pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah pemeriksaan admin. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com." to "After emailing your QRIS receipt to the official address and submitting the payment confirmation in the app, the admin will review the merchant transaction history. If the payment is confirmed valid, VIP will be activated within a maximum of 24 hours after admin review. If it is not active after that period, contact m.suara.pintar@gmail.com.",
         "Catatan (opsional)" to "Note (optional)",
         "KIRIM KONFIRMASI PEMBAYARAN" to "SUBMIT PAYMENT CONFIRMATION",
@@ -1179,11 +1179,11 @@ private fun mAsistenUiText(id: String, english: Boolean): String {
         "Nama merchant" to "QRIS recipient: M Digi Studio",
         "Pindai QRIS dan masukkan nominal tepat Rp75.000." to "Scan the QRIS code and enter exactly Rp75,000.",
         "BUKTI PEMBAYARAN" to "PAYMENT PROOF",
-        "Simpan bukti pembayaran QRIS. Fitur lampiran langsung belum tersedia, jadi kirimkan tangkapan layar atau PDF bukti transaksi ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
+        "Setelah mengirim konfirmasi di aplikasi, kirim tangkapan layar atau PDF bukti pembayaran ke m.suara.pintar@gmail.com." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
         "INFORMASI AKTIVASI VIP" to "VIP ACTIVATION INFORMATION",
         "Setelah bukti pembayaran QRIS dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa riwayat transaksi merchant. Jika pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah pemeriksaan admin. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com." to "After emailing your QRIS receipt to the official address and submitting the payment confirmation in the app, the admin will review the merchant transaction history. If the payment is confirmed valid, VIP will be activated within a maximum of 24 hours after admin review. If it is not active after that period, contact m.suara.pintar@gmail.com.",
         "Nama pengirim" to "Sender name",
-        "Simpan bukti pembayaran QRIS. Fitur lampiran langsung belum tersedia, jadi kirimkan tangkapan layar atau PDF bukti transaksi ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
+        "Setelah mengirim konfirmasi di aplikasi, kirim tangkapan layar atau PDF bukti pembayaran ke m.suara.pintar@gmail.com." to "Keep your QRIS payment receipt. Direct attachments are not yet supported in the app, so email a screenshot or PDF of the transaction receipt to the official admin address m.suara.pintar@gmail.com after submitting your payment confirmation in the app.",
         "Setelah bukti pembayaran QRIS dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa riwayat transaksi merchant. Jika pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah pemeriksaan admin. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com." to "After emailing your QRIS receipt to the official address and submitting the payment confirmation in the app, the admin will review the merchant transaction history. If the payment is confirmed valid, VIP will be activated within a maximum of 24 hours after admin review. If it is not active after that period, contact m.suara.pintar@gmail.com.",
         "Catatan (opsional)" to "Note (optional)",
         "KIRIM KONFIRMASI PEMBAYARAN" to "SUBMIT PAYMENT CONFIRMATION",
@@ -2762,15 +2762,6 @@ private fun MLauncherHome(
                             }
                         }
                         Spacer(Modifier.height(15.dp))
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            "sebagai dukungan untuk pengembang agar tetap bisa berkreasi dan mengembangkan fitur atau aplikasi baru.",
-                            color = Muted,
-                            fontSize = 10.sp,
-                            lineHeight = 15.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-                        )
                         Spacer(Modifier.height(12.dp))
                         if (!showVipPaymentDetails) {
                             Button(
@@ -2829,7 +2820,7 @@ private fun MLauncherHome(
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                 Text(mAsistenUiText("BUKTI PEMBAYARAN", isEnglish), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(4.dp))
-                                Text(mAsistenUiText("Simpan bukti pembayaran QRIS. Fitur lampiran langsung belum tersedia, jadi kirimkan tangkapan layar atau PDF bukti transaksi ke email resmi admin m.suara.pintar@gmail.com setelah mengirim konfirmasi pembayaran di aplikasi.", isEnglish), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                Text(mAsistenUiText("Setelah mengirim konfirmasi di aplikasi, kirim tangkapan layar atau PDF bukti pembayaran ke m.suara.pintar@gmail.com.", isEnglish), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
                             }
                         }
                         Card(
@@ -2842,7 +2833,7 @@ private fun MLauncherHome(
                                 Spacer(Modifier.height(5.dp))
                                 Text(
                                     mAsistenUiText(
-                                        "Setelah bukti pembayaran dikirim ke email resmi dan konfirmasi pembayaran diajukan di aplikasi, admin akan memeriksa pembayaran Anda. Jika bukti dan pembayaran dinyatakan valid, VIP akan diaktifkan paling lambat 1 x 24 jam setelah hasil pemeriksaan admin menyatakan pembayaran valid. Jika belum aktif setelah batas waktu tersebut, hubungi m.suara.pintar@gmail.com.",
+                                        "Admin akan memeriksa pembayaran. Jika valid, VIP diaktifkan maksimal 1 x 24 jam setelah verifikasi.",
                                         isEnglish
                                     ),
                                     color = Color.White,
@@ -3006,7 +2997,7 @@ private fun MLauncherHome(
                             Text(mAsistenUiText("• $item", isEnglish), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 3.dp))
                         }
                         Text(
-                            "Langkah: pilih paket, pindai QRIS M Digi Studio, bayar tepat Rp75.000, lalu kirim konfirmasi dengan nama pengirim dan ID transaksi bila tersedia. Ini belum mengunggah bukti pembayaran. Permintaan akan berstatus menunggu pemeriksaan admin; VIP hanya diaktifkan setelah pembayaran diverifikasi dan status keanggotaan diperbarui oleh server. Jangan mengirim data rahasia seperti PIN, OTP, atau kata sandi.",
+                            "Pilih paket, bayar Rp75.000 melalui QRIS, isi nama pengirim dan catatan, lalu kirim konfirmasi. VIP aktif setelah pembayaran diverifikasi admin. Jangan masukkan PIN atau OTP.",
                             color = Muted,
                             fontSize = 10.sp,
                             lineHeight = 16.sp
