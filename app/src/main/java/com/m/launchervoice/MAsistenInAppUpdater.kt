@@ -47,11 +47,14 @@ object MAsistenInAppUpdater {
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(UPDATE_MANIFEST).openConnection() as HttpURLConnection).apply {
+                // Parameter unik mencegah CDN/proxy mengembalikan manifest versi lama.
+                val manifestUrl = UPDATE_MANIFEST + "?check=" + System.currentTimeMillis()
+                connection = (URL(manifestUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 15000
-                    setRequestProperty("Cache-Control", "no-cache")
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
                     setRequestProperty("Pragma", "no-cache")
                     setRequestProperty("User-Agent", "M-Asisten-Android-Updater")
                 }
