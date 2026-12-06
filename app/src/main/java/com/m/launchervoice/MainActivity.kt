@@ -2747,11 +2747,12 @@ private fun MLauncherHome(
                     ) {
                         
                         Text(
-                            "Pengalaman lebih nyaman, dengan dukungan untuk pengembangan M Asisten.",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 20.sp
+                            "sebagai dukungan untuk pengembang agar tetap bisa berkreasi dan mengembangkan fitur atau aplikasi baru.",
+                            color = Muted,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                         )
                         Spacer(Modifier.height(14.dp))
                         if (googleAccountEmail.isBlank()) {
@@ -2761,48 +2762,6 @@ private fun MLauncherHome(
                             }
                         }
                         Spacer(Modifier.height(15.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { showVipBenefits = !showVipBenefits }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                mAsistenUiText("KEUNTUNGAN VIP", isEnglish),
-                                color = Cyan,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                if (showVipBenefits) "−" else "+",
-                                color = Cyan,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (showVipBenefits) {
-                            Spacer(Modifier.height(4.dp))
-                            listOf(
-                                "Latar layar beranda VIP dengan tampilan khusus",
-                                "Sapaan dan panduan suara khusus VIP saat widget digunakan",
-                                "Perintah suara untuk membuka aplikasi apa pun yang terpasang; penggunaan di dalam aplikasi tetap manual",
-                                "Widget mengambang dengan pilihan desain ikon premium",
-                                "Membuka Pengaturan ponsel",
-                                "Layanan berbasis kecerdasan buatan khusus VIP"
-                            ).forEach { benefit ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Text(mAsistenUiText("✓", isEnglish), color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(benefit, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
-                                }
-                            }
-                        }
                         Spacer(Modifier.height(14.dp))
                         Text(
                             "sebagai dukungan untuk pengembang agar tetap bisa berkreasi dan mengembangkan fitur atau aplikasi baru.",
