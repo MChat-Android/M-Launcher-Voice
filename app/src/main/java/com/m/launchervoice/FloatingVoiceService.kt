@@ -1675,6 +1675,62 @@ class FloatingVoiceService : Service() {
             return
         }
 
+        // Pertanyaan bantuan VIP: jelaskan kalimat suara yang benar untuk membuka aplikasi
+        // atau fitur yang didukung. Jangan mengeksekusi pembukaan aplikasi saat pengguna bertanya.
+        val commandHelpTarget = Regex(
+            "^(?:apa )?(?:perintah|ucapan|kalimat)(?: yang harus saya ucapkan)?(?: untuk)? (?:membuka|buka) (.+)$"
+        ).matchEntire(text)?.groupValues?.get(1)?.trim()
+            ?: Regex(
+                "^(?:bagaimana|gimana) (?:cara )?(?:membuka|buka) (.+)$"
+            ).matchEntire(text)?.groupValues?.get(1)?.trim()
+
+        if (!commandHelpTarget.isNullOrBlank()) {
+            val featureInApp = Regex(
+                "^(?:fitur )?(.+?) di (?:dalam )?aplikasi (.+)$"
+            ).matchEntire(commandHelpTarget)
+
+            if (featureInApp != null) {
+                val feature = featureInApp.groupValues[1].trim()
+                val app = featureInApp.groupValues[2].trim()
+                val normalizedApp = normalizeAppName(app)
+                if ((normalizedApp == "whatsapp" || normalizedApp == "wa") &&
+                    (feature.contains("chat") || feature.contains("pesan") ||
+                     feature.contains("percakapan") || feature.contains("kontak"))
+                ) {
+                    showMessage(
+                        "Untuk membuka chat WhatsApp dengan seseorang, ucapkan: Buka WhatsApp diikuti nama kontak. Contoh: Buka WhatsApp Haryanto."
+                    )
+                } else {
+                    showMessage(
+                        "Untuk membuka aplikasi $app, ucapkan: Buka $app. Membuka fitur $feature secara langsung di dalam aplikasi tersebut belum didukung. Setelah aplikasinya terbuka, pilih fiturnya secara manual."
+                    )
+                }
+            } else {
+                val target = commandHelpTarget
+                    .removePrefix("aplikasi ")
+                    .removePrefix("fitur ")
+                    .trim()
+                val normalizedTarget = normalizeAppName(target)
+                when {
+                    normalizedTarget == "wa" || normalizedTarget == "w a" ||
+                        normalizedTarget == "whatsapp" || normalizedTarget == "whats app" ->
+                        showMessage(
+                            "Untuk membuka WhatsApp, ucapkan: Buka WhatsApp. Untuk membuka chat, ucapkan: Buka WhatsApp diikuti nama kontak. Contoh: Buka WhatsApp Haryanto."
+                        )
+                    normalizedTarget.contains("google maps") ||
+                        normalizedTarget == "maps" || normalizedTarget == "peta" ->
+                        showMessage(
+                            "Untuk membuka Google Maps, ucapkan: Buka Google Maps. Untuk meminta rute, ucapkan: Navigasi ke diikuti nama tujuan, lalu pilih jenis kendaraan."
+                        )
+                    else ->
+                        showMessage(
+                            "Untuk membuka $target, ucapkan: Buka $target."
+                        )
+                }
+            }
+            return
+        }
+
         // Alur navigasi resmi Google Maps: tujuan ditetapkan dahulu, lalu pengguna memilih moda.
         val navigationPrefs = getSharedPreferences("m_google_maps_navigation", MODE_PRIVATE)
         val pendingNavigationDestination = navigationPrefs.getString("pending_destination", null)
