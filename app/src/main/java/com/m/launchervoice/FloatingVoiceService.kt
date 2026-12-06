@@ -71,6 +71,8 @@ class FloatingVoiceService : Service() {
     private var pendingSpeechResponse: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
+    // Maksimal satu sambung ulang otomatis untuk setiap ketukan Mode Standar.
+    private var standardServerDisconnectRetries = 0
     private var lastStandardTapAt = 0L
     private var vipWakeLock: android.os.PowerManager.WakeLock? = null
     private var callAudioMonitorRunnable: Runnable? = null
@@ -970,6 +972,7 @@ class FloatingVoiceService : Service() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastStandardTapAt < 650L) return
         lastStandardTapAt = now
+        standardServerDisconnectRetries = 0
         textToSpeech?.stop()
 
         // startVoiceRecognition() sendiri membersihkan recognizer lama sebelum
@@ -1117,6 +1120,20 @@ class FloatingVoiceService : Service() {
                             } catch (_: Exception) {}
                             if (speechRecognizer === recognizer) {
                                 speechRecognizer = null
+                            }
+                            // Mode Standar mencoba menyambungkan ulang sekali secara otomatis
+                            // pada ketukan yang sama, agar pengguna tidak perlu mengetuk dua kali.
+                            if (!vipMode && standardServerDisconnectRetries < 1) {
+                                standardServerDisconnectRetries++
+                                showMessage("Menyambungkan ulang layanan perintah suara...", speak = false)
+                                handler.postDelayed({
+                                    if (serviceInitialized && !vipMode &&
+                                        !listening && speechRecognizer == null
+                                    ) {
+                                        startVoiceRecognition()
+                                    }
+                                }, 700L)
+                                return
                             }
                         }
                         val detail = when (error) {
