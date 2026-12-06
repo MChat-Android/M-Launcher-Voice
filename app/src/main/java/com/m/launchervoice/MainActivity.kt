@@ -1933,7 +1933,6 @@ private fun MLauncherHome(
                     .fillMaxWidth()
                     .clickable { showVipPlus = true },
                 shape = RoundedCornerShape(20.dp),
-                // Elevasi berlapis memberi kesan panel 3D tanpa mengganti warna asli.
                 elevation = CardDefaults.cardElevation(
                     defaultElevation = if (isVipPlus) 10.dp else 0.dp,
                     pressedElevation = if (isVipPlus) 14.dp else 0.dp
@@ -1946,42 +1945,69 @@ private fun MLauncherHome(
                     if (isVipPlus) premiumBorder else Cyan
                 )
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                            Spacer(Modifier.height(5.dp))
-                            Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(8.dp))
-                            Text(mAsistenUiText("VIP PERMANEN", isEnglish), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Rp150.000", color = Muted, fontSize = 10.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
-                                Spacer(Modifier.width(8.dp))
-                                Text("DISKON 50%", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.weight(1f))
-                                Text("Rp75.000", color = if (isVipPlus) premiumGold else Cyan, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                if (isVipPlus) {
+                    // Tampilan tombol kedua khusus mode VIP: pertahankan desain terbaru.
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = premiumGold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(8.dp))
+                                Text(mAsistenUiText("VIP PERMANEN", isEnglish), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Rp150.000", color = Muted, fontSize = 10.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("DISKON 50%", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text("Rp75.000", color = premiumGold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                }
                             }
+                            Text(mAsistenUiText("VIP", isEnglish), color = premiumGold, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
                         }
-                        Text(mAsistenUiText("VIP", isEnglish), color = if (isVipPlus) premiumGold else Cyan, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(12.dp))
+                        Image(
+                            painter = painterResource(id = R.drawable.vip_paket),
+                            contentDescription = mAsistenUiText("LIHAT PAKET VIP", isEnglish),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .clickable {
+                                    showVipPlus = true
+                                    showVipPaymentDetails = true
+                                },
+                            contentScale = ContentScale.FillBounds
+                        )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Image(
-                        painter = painterResource(id = R.drawable.vip_paket),
-                        contentDescription = mAsistenUiText("LIHAT PAKET VIP", isEnglish),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .clickable {
-                                showVipPlus = true
-                                showVipPaymentDetails = true
-                            },
-                        contentScale = ContentScale.FillBounds
-                    )
+                } else {
+                    // Kembalikan desain lama tombol kedua untuk pengguna Standard.
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(mAsistenUiText("TINGKATKAN KE VIP", isEnglish), color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(mAsistenUiText("Buka semua aplikasi dengan perintah suara", isEnglish), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(mAsistenUiText("VIP Permanen Rp75.000", isEnglish), color = Muted, fontSize = 11.sp)
+                            }
+                            Text(mAsistenUiText("VIP", isEnglish), color = Cyan, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { showVipPlus = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Cyan,
+                                contentColor = Navy
+                            ),
+                            shape = RoundedCornerShape(13.dp)
+                        ) {
+                            Text(mAsistenUiText("LIHAT PAKET VIP", isEnglish), fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
                 }
             }
-
-            }
+        }
 
             var updateStatus by remember { mutableStateOf("Pembaruan aplikasi diperiksa melalui GitHub.") }
             var updateBusy by remember { mutableStateOf(false) }
