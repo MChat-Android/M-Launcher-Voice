@@ -1583,6 +1583,47 @@ class FloatingVoiceService : Service() {
             .replace(Regex("\\s+"), " ")
             .trim()
 
+        // Mode Standar dibatasi hanya untuk membuka aplikasi bawaan HP.
+        // Semua perintah isi aplikasi, navigasi, pencarian, kontrol perangkat,
+        // pembacaan informasi, dan tindakan lanjutan hanya diproses pada mode VIP.
+        if (!vipMode) {
+            val simpleOpen = Regex(
+                "^(?:buka|bukakan|jalankan|open|launch|start)\\\\s+(?:aplikasi\\\\s+)?(.+)$"
+            ).matchEntire(text)?.groupValues?.get(1)?.trim()
+
+            if (simpleOpen.isNullOrBlank()) {
+                showMessage("Mode Standar hanya dapat membuka aplikasi bawaan HP. Perintah detail tersedia pada mode VIP.")
+                return
+            }
+
+            val builtInAliases = mapOf(
+                "telepon" to arrayOf("Telepon", "Phone", "Dialer"),
+                "panggilan" to arrayOf("Telepon", "Phone", "Dialer"),
+                "kamera" to arrayOf("Kamera", "Camera"),
+                "galeri" to arrayOf("Galeri", "Gallery", "Photos", "Foto"),
+                "foto" to arrayOf("Galeri", "Gallery", "Photos"),
+                "kalkulator" to arrayOf("Kalkulator", "Calculator"),
+                "kontak" to arrayOf("Kontak", "Contacts"),
+                "pesan" to arrayOf("Pesan", "Messages", "Messaging", "SMS"),
+                "sms" to arrayOf("Pesan", "Messages", "Messaging", "SMS"),
+                "kalender" to arrayOf("Kalender", "Calendar"),
+                "alarm" to arrayOf("Jam", "Clock"),
+                "jam" to arrayOf("Jam", "Clock"),
+                "browser" to arrayOf("Browser", "Peramban"),
+                "peramban" to arrayOf("Browser", "Peramban"),
+                "google maps" to arrayOf("Google Maps", "Maps"),
+                "maps" to arrayOf("Google Maps", "Maps"),
+                "youtube" to arrayOf("YouTube")
+            )
+            val names = builtInAliases[simpleOpen] ?: arrayOf(simpleOpen)
+            when (openAppByName(*names)) {
+                AppOpenResult.OPENED -> showMessage("Membuka aplikasi bawaan $simpleOpen.")
+                AppOpenResult.AMBIGUOUS -> Unit
+                AppOpenResult.NOT_FOUND -> showMessage("Aplikasi bawaan $simpleOpen tidak ditemukan atau tidak tersedia pada perangkat ini.")
+            }
+            return
+        }
+
         // Alur navigasi resmi Google Maps: tujuan ditetapkan dahulu, lalu pengguna memilih moda.
         val navigationPrefs = getSharedPreferences("m_google_maps_navigation", MODE_PRIVATE)
         val pendingNavigationDestination = navigationPrefs.getString("pending_destination", null)
