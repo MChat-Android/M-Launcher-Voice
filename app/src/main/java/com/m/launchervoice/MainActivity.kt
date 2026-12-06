@@ -1911,16 +1911,35 @@ private fun MLauncherHome(
                 ) {
                     Text(mAsistenUiText("MULAI GUNAKAN ASISTEN", isEnglish), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                     Spacer(Modifier.height(14.dp))
-                    Image(
-                        painter = painterResource(id = R.drawable.vip_aktifkan_widget),
-                        contentDescription = mAsistenUiText("AKTIFKAN WIDGET", isEnglish),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(17.dp))
-                            .clickable(onClick = onActivate),
-                        contentScale = ContentScale.FillBounds
-                    )
+                    if (isVipPlus) {
+                        Image(
+                            painter = painterResource(id = R.drawable.vip_aktifkan_widget),
+                            contentDescription = mAsistenUiText("AKTIFKAN WIDGET", isEnglish),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .clip(RoundedCornerShape(17.dp))
+                                .clickable(onClick = onActivate),
+                            contentScale = ContentScale.FillBounds
+                        )
+                    } else {
+                        // Mode Standard memakai kembali bentuk tombol sebelum desain gambar VIP.
+                        Button(
+                            onClick = onActivate,
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            shape = RoundedCornerShape(17.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Cyan,
+                                contentColor = Navy
+                            )
+                        ) {
+                            Text(
+                                mAsistenUiText("🎙   AKTIFKAN WIDGET", isEnglish),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(message, color = if (message.contains("diaktifkan")) Cyan else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
                 }
