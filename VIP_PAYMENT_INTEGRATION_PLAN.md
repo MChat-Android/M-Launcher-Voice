@@ -1,57 +1,79 @@
 # M Asisten VIP Payment and Membership Operations
 
-## Current implementation
+**Status dokumen:** diperbarui berdasarkan implementasi pada branch `main`  
+**Firebase project:** `m-messenger-9d903`  
+**Android package:** `com.m.launchervoice`
 
-- Android package: `com.m.launchervoice`
-- Firebase project: `m-messenger-9d903`
-- Membership collection: `vip_members`
-- Payment request collection: `vip_payment_requests`
-- Membership is activated only after an administrator checks the actual SeaBank transfer and verifies the pending request.
-- The Android app does not automatically activate VIP from a customer-submitted reference or screenshot.
-- The app and trusted admin tool both validate the permanent VIP package and exact amount before granting membership.
-- Test/simulation memberships are marked with `testMode: true` and are ignored by the paid membership listener.
-- Paid renewal extends from the later of the current valid expiry or the verification time. Permanent membership remains permanent.
-- Firestore rules are tested in CI. Deploying the rules to the live Firebase project is a separate, manual operation.
+## Paket VIP yang berlaku di aplikasi
 
-## Customer payment flow
+Saat dokumen ini diperbarui, aplikasi menampilkan satu paket pembelian:
 
-1. The customer signs in with a verified Google account.
-2. The customer selects the VIP Permanen package:
-   - VIP Permanen: harga normal Rp100.000, diskon 25%, harga akhir Rp75.000
-3. The app displays the SeaBank transfer destination and collects the payer name and transfer reference.
-4. The app creates a `PENDING_REVIEW` document in `vip_payment_requests`.
-5. The customer sees that VIP is not active while the request is pending.
-6. The administrator checks the actual bank transaction, then verifies or rejects the request from the admin area.
-7. On verification, the membership and payment request are updated in one Firestore transaction. The customer receives an in-app status notification and the membership listener refreshes VIP access.
+| Paket | Harga normal | Diskon | Harga yang dibayar |
+|---|---:|---:|---:|
+| VIP Permanen | Rp150.000 | 50% | **Rp75.000** |
 
-## Security boundaries
+Nilai transaksi yang dikirim aplikasi dan diterima alat verifikasi adalah **Rp75.000** untuk paket internal `VIP+ Permanen`. Nama internal tersebut dipertahankan agar cocok dengan data keanggotaan dan transaksi yang sudah ada.
 
-- A customer can create a payment request only for the signed-in, email-verified account and only for the fixed package/amount combinations.
-- Customers cannot mark a payment as verified, edit a request after submission, or change protected membership fields.
-- Only an authenticated Firebase user with the `admin: true` custom claim can review requests and update membership status.
-- Admin verification checks that the request is still pending, the package and amount match, the member profile exists, and the transfer reference is not the test value.
-- Admin temporary test grants use `testMode: true`; they are not treated as paid VIP.
-- Service-account credentials stay in GitHub Actions secrets or a private operator environment and must never be added to the APK or repository.
-- Firestore rules must be deployed to Firebase project `m-messenger-9d903` before the live app can rely on the updated rules.
+Jangan mengubah nominal hanya di dokumen. Jika harga atau paket berubah, perbarui dan uji bersama-sama tampilan Android, validasi permintaan pembayaran, alat admin, dan aturan keamanan terkait.
 
-## Live deployment
+## Alur pembayaran saat ini
 
-The repository contains `firebase.json` pointing to `firestore.rules`. The manual GitHub Actions workflow `.github/workflows/deploy-firestore-rules.yml` deploys only those rules, and requires the operator to type the exact Firebase project ID before deployment. It uses the existing `FIREBASE_SERVICE_ACCOUNT_JSON` repository secret.
+1. Pengguna masuk ke M Asisten menggunakan akun Google/Firebase.
+2. Pengguna membuka kartu peningkatan VIP di halaman utama. Tombol paket membuka alur pembelian dan menampilkan rincian pembayaran.
+3. Aplikasi menampilkan tujuan transfer SeaBank, nama penerima, serta instruksi konfirmasi pembayaran.
+4. Pengguna mengisi nama pengirim sesuai rekening dan, bila tersedia, nomor referensi transfer.
+5. Setelah konfirmasi dikirim, aplikasi membuat permintaan baru berstatus `PENDING_REVIEW` di koleksi `vip_payment_requests`.
+6. Aplikasi membuat/menulis penanda permintaan tertunda pada `vip_payment_pending/{uid}` agar status menunggu dapat dilacak per akun.
+7. VIP belum aktif hanya karena pengguna mengirim konfirmasi. Admin harus memeriksa mutasi SeaBank secara manual.
+8. Admin memverifikasi atau menolak permintaan melalui panel admin aplikasi atau alat operator tepercaya.
+9. Saat verifikasi berhasil, permintaan diubah menjadi `VERIFIED`, penanda pending dihapus, dan data `vip_members/{uid}` diperbarui. Operasi verifikasi utama menggunakan transaksi Firestore agar perubahan terkait tetap konsisten.
 
-Do not deploy to another Firebase project. Do not put service-account JSON, private keys, or payment credentials in source code.
+Setiap pengiriman konfirmasi pembayaran yang baru membuat dokumen permintaan transaksi baru. Itu merupakan catatan transaksi baru, bukan duplikasi akibat tombol pembelian yang dipindahkan.
 
-## Payment automation limitation
+## Koleksi Firestore terkait
 
-The current flow is manual SeaBank transfer review. It is not an automatic payment gateway integration. A static/personal bank transfer reference is not sufficient proof for automatic activation. Automatic activation would require a merchant payment provider or bank integration with authenticated server-to-server transaction notifications, signature verification, and idempotent processing.
+- `vip_members`: status, paket, masa berlaku, dan referensi pembayaran terverifikasi milik anggota.
+- `vip_payment_requests`: catatan permintaan pembayaran dan hasil pemeriksaannya.
+- `vip_payment_pending`: penanda permintaan pembayaran yang masih menunggu untuk UID pengguna.
+- `admin_devices`: token perangkat admin untuk pengiriman notifikasi.
+- `admin_notification_events`, `admin_notifications`, dan `admin_notification_state`: idempotensi, riwayat, serta posisi pemeriksaan notifikasi admin.
 
-## Operational verification checklist
+Nama koleksi yang mirip tidak berarti datanya boleh digabung. Masing-masing memiliki tujuan berbeda.
 
-- [ ] Deploy the current Firestore rules to `m-messenger-9d903`.
-- [ ] Sign in with a normal verified customer account and submit a pending payment request.
-- [ ] Confirm the request appears in the admin pending list.
-- [ ] Verify the real bank transaction before pressing VERIFY.
-- [ ] Confirm the customer receives VERIFIED and VIP access becomes active.
-- [ ] Confirm an incorrect amount/package cannot be verified.
-- [ ] Confirm a test/simulation membership does not unlock paid VIP.
-- [ ] Confirm a paid renewal extends the existing future expiry.
-- [ ] Confirm permanent VIP remains permanent after another valid payment.
+## Verifikasi dan pengaktifan VIP
+
+Alat operator `admin-tools/vip-admin.js` saat ini mengizinkan verifikasi paket internal `VIP+ Permanen` dengan nominal tepat Rp75.000. Skrip menolak permintaan yang tidak berstatus `PENDING_REVIEW`, paket/nominal yang tidak cocok, atau referensi transfer yang ditandai sebagai TEST.
+
+Perintah operator yang tersedia meliputi:
+- `set-admin` / `set-primary-admin`: menetapkan akun admin utama yang diizinkan.
+- `remove-admin`: mencabut custom claim admin dari UID.
+- `grant-permanent`: memberi VIP permanen secara manual kepada akun yang sudah memiliki profil anggota.
+- `grant-temporary`: memberi akses sementara untuk pengujian dengan penanda `testMode: true`.
+- `verify` dan `reject`: memproses permintaan pembayaran.
+
+Pemberian VIP sementara untuk pengujian bukan pembayaran pelanggan dan ditandai sebagai data uji. Jangan menganggapnya sebagai transaksi berbayar.
+
+## Batas keamanan dan operasional
+
+- Pengguna tidak boleh dapat mengubah sendiri status `VERIFIED` atau mengaktifkan VIP berbayar.
+- Verifikasi pembayaran harus didahului pemeriksaan mutasi SeaBank oleh admin.
+- Jangan mengaktifkan VIP hanya berdasarkan nama pengirim atau nomor referensi yang diketik pengguna.
+- Kredensial Firebase Admin hanya boleh berada di secret GitHub atau lingkungan operator privat. Jangan masukkan service-account JSON atau private key ke APK maupun repository.
+- Aturan Firestore yang tersimpan di `firestore.rules` harus diuji dan dipublikasikan ke proyek Firebase yang benar sebelum diandalkan pada produksi.
+- Workflow deploy Firestore Rules merupakan tindakan terpisah; jangan menjalankannya tanpa permintaan dan konfirmasi yang sesuai.
+- Harga pada dokumen ini merupakan catatan implementasi saat diperiksa, bukan mekanisme penetapan harga otomatis.
+
+## Batasan pembayaran
+
+Pembayaran saat ini menggunakan transfer SeaBank dan pemeriksaan manual. Sistem ini bukan payment gateway otomatis dan tidak membaca mutasi bank secara langsung. Otomatisasi pembayaran memerlukan penyedia pembayaran atau integrasi bank resmi dengan notifikasi server-ke-server, validasi tanda tangan, serta penanganan transaksi idempoten.
+
+## Checklist pemeriksaan operasional
+
+- [ ] Pastikan harga yang tampil di aplikasi adalah Rp75.000, dengan harga normal Rp150.000 dan diskon 50%.
+- [ ] Pastikan nominal yang dikirim aplikasi sama dengan nominal yang diterima alat verifikasi.
+- [ ] Uji pengiriman konfirmasi dari akun pengguna biasa.
+- [ ] Pastikan permintaan masuk ke daftar menunggu admin.
+- [ ] Cocokkan pembayaran dengan mutasi SeaBank sebelum verifikasi.
+- [ ] Pastikan permintaan yang ditolak tidak mengaktifkan VIP.
+- [ ] Pastikan akun uji bertanda `testMode: true` tidak dihitung sebagai VIP berbayar.
+- [ ] Pastikan notifikasi admin tidak mengirim ulang event yang sudah berstatus terkirim.
