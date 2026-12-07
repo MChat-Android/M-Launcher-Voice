@@ -297,6 +297,36 @@ try {
     updatedAt: serverTimestamp()
   }));
   await allow("perangkat aktif dapat membaca backup miliknya", getDoc(backupRef));
+  await deny("backup menolak versi skema yang tidak didukung", setDoc(doc(alice, "users/alice/backups/backup-invalid-version"), {
+    deviceId,
+    schemaVersion: 2,
+    payload: { displayName: "Alice", preferences: {} },
+    updatedAt: serverTimestamp()
+  }));
+  await deny("backup menolak kolom payload yang tidak dikenal", setDoc(doc(alice, "users/alice/backups/backup-extra-field"), {
+    deviceId,
+    schemaVersion: 1,
+    payload: { displayName: "Alice", preferences: {}, vip: true },
+    updatedAt: serverTimestamp()
+  }));
+  await deny("backup menolak nama tampilan yang terlalu panjang", setDoc(doc(alice, "users/alice/backups/backup-long-name"), {
+    deviceId,
+    schemaVersion: 1,
+    payload: { displayName: "A".repeat(33), preferences: {} },
+    updatedAt: serverTimestamp()
+  }));
+  await deny("backup menolak preferensi dengan kolom tidak dikenal", setDoc(doc(alice, "users/alice/backups/backup-extra-preference"), {
+    deviceId,
+    schemaVersion: 1,
+    payload: { displayName: "Alice", preferences: { theme: "dark", admin: true } },
+    updatedAt: serverTimestamp()
+  }));
+  await deny("backup menolak tipe tema yang bukan teks", setDoc(doc(alice, "users/alice/backups/backup-invalid-theme"), {
+    deviceId,
+    schemaVersion: 1,
+    payload: { displayName: "Alice", preferences: { theme: true } },
+    updatedAt: serverTimestamp()
+  }));
   await deny("perangkat lain tidak dapat menulis backup", setDoc(doc(alice, "users/alice/backups/backup-2"), {
     deviceId: "different_device_123456789",
     schemaVersion: 1,
