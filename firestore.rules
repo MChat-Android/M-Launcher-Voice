@@ -182,7 +182,7 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      match /backups/{backupId} {
+ {
         function isActiveDevice() {
           return signedInAs(userId)
             && get(/databases/$(database)/documents/users/$(userId))
