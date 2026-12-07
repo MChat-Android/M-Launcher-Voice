@@ -17,10 +17,12 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   security-checks:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,19 +35,13 @@ jobs:
 
       - name: Audit admin dependencies
         run: |
-          # Rebuild the lockfile from scratch so it matches the pinned Firebase Admin version.
-          cd admin-tools
-          rm -f package-lock.json
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci
-          # Apply only compatible transitive security patches; never force major upgrades.
-          npm audit fix --no-fund
-          cd ..
+          # Use the committed lockfile exactly; dependency changes must be reviewed and committed separately.
+          npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
           # Verify all modular Firebase Admin entry points used by both operator tools.
           cd admin-tools
           node -e "require('firebase-admin/app'); require('firebase-admin/auth'); require('firebase-admin/firestore'); require('firebase-admin/messaging'); console.log('Firebase Admin modular API imports OK')"
           cd ..
-          # Fail only on high/critical vulnerabilities; moderate advisories remain visible in the log.
+          # Fail on high/critical vulnerabilities; lower-severity advisories remain visible in the log.
           npm audit --prefix admin-tools --audit-level=high
 
       - name: Setup Node.js for Firestore rules tests
@@ -60,7 +56,10 @@ jobs:
           security-tests/node_modules/.bin/firebase emulators:exec --only firestore --project demo-m-launcher-voice "node security-tests/firestore-rules.test.mjs"
 
   build:
+    if: github.event_name != 'pull_request'
     needs: security-checks
+    permissions:
+      contents: read
     outputs:
       version_code: ${{ steps.version.outputs.version_code }}
     runs-on: ubuntu-latest
@@ -226,6 +225,8 @@ jobs:
   # This feed is separate from GitHub Releases, so normal updates never publish a release.
   publish-update-feed:
     needs: build
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     concurrency:
@@ -271,6 +272,8 @@ jobs:
 
   publish-release:
     needs: build
+    permissions:
+      contents: write
     # Keep the in-app updater supplied from the latest successful main build.
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true
     runs-on: ubuntu-latest
