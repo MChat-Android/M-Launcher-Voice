@@ -125,6 +125,50 @@ async function processRequest(ref) {
   }
 }
 
+
+async function syncAuthenticationDirectory() {
+  const auth = getAuth();
+  const db = getFirestore();
+  const seen = new Set();
+  let pageToken;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    const users = page.users.filter(user => Boolean(user.metadata.lastSignInTime));
+    for (let offset = 0; offset < users.length; offset += 400) {
+      const chunk = users.slice(offset, offset + 400);
+      const memberSnaps = await db.getAll(...chunk.map(user => db.collection("vip_members").doc(user.uid)));
+      const batch = db.batch();
+      for (let i = 0; i < chunk.length; i++) {
+        const user = chunk[i];
+        const member = memberSnaps[i];
+        batch.set(db.collection("admin_account_directory").doc(user.uid), {
+          uid: user.uid, email: user.email || "", displayName: user.displayName || "",
+          disabled: Boolean(user.disabled), providers: (user.providerData || []).map(item => item.providerId),
+          createdAt: user.metadata.creationTime ? new Date(user.metadata.creationTime) : null,
+          lastSignInAt: user.metadata.lastSignInTime ? new Date(user.metadata.lastSignInTime) : null,
+          membershipStatus: member.exists ? (member.get("membershipStatus") || "STANDARD") : "STANDARD",
+          membershipPlan: member.exists ? (member.get("membershipPlan") || "Standard") : "Standard",
+          expiresAt: member.exists ? (member.get("expiresAt") || null) : null,
+          syncedAt: FieldValue.serverTimestamp()
+        });
+        seen.add(user.uid);
+      }
+      await batch.commit();
+    }
+    pageToken = page.pageToken;
+  } while (pageToken);
+  const existing = await db.collection("admin_account_directory").get();
+  for (let offset = 0; offset < existing.docs.length; offset += 400) {
+    const batch = db.batch();
+    let changed = false;
+    for (const doc of existing.docs.slice(offset, offset + 400)) {
+      if (!seen.has(doc.id)) { batch.delete(doc.ref); changed = true; }
+    }
+    if (changed) await batch.commit();
+  }
+  console.log("Authentication account directory synchronized.");
+}
+
 async function main() {
   initialize();
   const pending = await getFirestore().collection("admin_account_deletion_requests")
@@ -134,6 +178,7 @@ async function main() {
   for (const doc of pending.docs) {
     if (await processRequest(doc.ref)) completed++;
   }
+  await syncAuthenticationDirectory();
   console.log("Deletion worker finished. Completed:", completed, "Checked:", pending.size);
 }
 
