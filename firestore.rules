@@ -151,6 +151,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /admin_account_deletion_requests/{requestId} {
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'targetUid', 'requestedByUid', 'requestedByEmail', 'status', 'createdAt'
+        ])
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid.size() >= 10
+        && request.resource.data.targetUid.size() <= 128
+        && request.resource.data.targetUid != request.auth.uid
+        && request.resource.data.requestedByUid == request.auth.uid
+        && request.resource.data.requestedByEmail == 'm.suara.pintar@gmail.com'
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /users/{userId} {
       allow read: if signedInAs(userId);
 
