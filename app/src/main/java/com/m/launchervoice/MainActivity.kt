@@ -1742,8 +1742,6 @@ private fun MLauncherHome(
                     AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
                 }.sortedBy { it.text.lowercase(Locale.ROOT) }
                 adminActiveCount = validActiveDocuments.size
-                db.collection("vip_members").count()
-                    .get(com.google.firebase.firestore.AggregateSource.SERVER)
                 db.collection("vip_payment_requests")
                     .whereEqualTo("status", "PENDING_REVIEW").count()
                     .get(com.google.firebase.firestore.AggregateSource.SERVER)
