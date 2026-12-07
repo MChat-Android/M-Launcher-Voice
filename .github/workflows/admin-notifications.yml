@@ -37,6 +37,11 @@ jobs:
           npm audit fix --prefix admin-tools --ignore-scripts --no-fund
           npm audit --prefix admin-tools --audit-level=high
 
+      - name: Synchronize Firebase Authentication account directory
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node admin-tools/delete-account-requests.js
+
       - name: Send pending admin notifications
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
