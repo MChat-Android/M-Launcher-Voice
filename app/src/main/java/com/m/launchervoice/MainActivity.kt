@@ -1360,6 +1360,7 @@ private fun MLauncherHome(
     var adminIntegrityStatus by remember { mutableStateOf("BAHAYA") }
     var adminVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminTotalAccountRows by remember { mutableStateOf(listOf<AdminTotalAccountRow>()) }
+    var adminProblemAccountUids by remember { mutableStateOf(setOf<String>()) }
     var accountUidPendingDeletion by remember { mutableStateOf<String?>(null) }
     var accountDeletionBusy by remember { mutableStateOf(false) }
     var accountDeletionMessage by remember { mutableStateOf("") }
@@ -1488,6 +1489,7 @@ private fun MLauncherHome(
                         member.getString("verifiedPaymentRequestId").orEmpty() !in requestIdsByUid[uid].orEmpty()
                 }.toSet()
                 val problemUids = activeMismatchUids + verifiedMismatchUids
+                adminProblemAccountUids = problemUids
                 adminTotalAccountRows = members.map { document ->
                     val email = document.getString("email").orEmpty().ifBlank { document.id }
                     val rawStatus = document.getString("membershipStatus") ?: "FREE"
@@ -1586,7 +1588,7 @@ private fun MLauncherHome(
                                 "EXPIRED / INACTIVE" else rawStatus
                             val plan = document.getString("membershipPlan") ?: "Standard"
                             val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
-                            AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", false)
+                            AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
                         }.sortedBy { it.text.lowercase(Locale.ROOT) }
                         adminTotalCount = snapshot.size()
                         adminActiveCount = validActiveDocuments.size
@@ -1726,7 +1728,7 @@ private fun MLauncherHome(
                         "EXPIRED / INACTIVE" else rawStatus
                     val plan = document.getString("membershipPlan") ?: "Standard"
                     val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
-                    AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", false)
+                    AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
                 }.sortedBy { it.text.lowercase(Locale.ROOT) }
                 adminActiveCount = validActiveDocuments.size
                 db.collection("vip_members").count()
