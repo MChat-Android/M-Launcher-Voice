@@ -231,6 +231,20 @@ service cloud.firestore {
               .data.activeDeviceId == request.resource.data.deviceId;
         }
 
+        function validBackupPayload(payload) {
+          return payload is map
+            && payload.keys().hasOnly(['displayName', 'preferences'])
+            && payload.keys().hasAll(['displayName', 'preferences'])
+            && payload.displayName is string
+            && payload.displayName.size() > 0
+            && payload.displayName.size() <= 32
+            && payload.preferences is map
+            && payload.preferences.keys().hasOnly(['theme'])
+            && (!('theme' in payload.preferences)
+              || (payload.preferences.theme is string
+                && payload.preferences.theme.size() <= 16));
+        }
+
         allow read: if signedInAs(userId)
           && get(/databases/$(database)/documents/users/$(userId))
             .data.activeDeviceId == resource.data.deviceId;
@@ -239,13 +253,13 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
             'deviceId', 'schemaVersion', 'payload', 'updatedAt'
           ])
+          && request.resource.data.keys().hasAll([
+            'deviceId', 'schemaVersion', 'payload', 'updatedAt'
+          ])
           && validDeviceId(request.resource.data.deviceId)
-          && request.resource.data.schemaVersion is int
-          && request.resource.data.payload is map
-          && request.resource.data.updatedAt == request.time
-          && request.resource.data.payload.keys().hasOnly([
-            'displayName', 'preferences'
-          ]);
+          && request.resource.data.schemaVersion == 1
+          && validBackupPayload(request.resource.data.payload)
+          && request.resource.data.updatedAt == request.time;
 
         allow delete: if signedInAs(userId)
           && get(/databases/$(database)/documents/users/$(userId))
