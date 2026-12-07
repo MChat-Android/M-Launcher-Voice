@@ -26,7 +26,10 @@ jobs:
       - name: Synchronize trusted admin dependency lock metadata
         run: npm install --package-lock-only --prefix admin-tools --ignore-scripts --no-audit --no-fund
       - name: Install trusted admin dependencies
-        run: npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
+        run: |
+          npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
+          npm audit fix --prefix admin-tools --ignore-scripts --no-fund
+          npm audit --prefix admin-tools --audit-level=high
       - name: Configure private Firebase service account
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
