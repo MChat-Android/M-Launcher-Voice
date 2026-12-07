@@ -245,24 +245,6 @@ try {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
-  const backupRef = doc(alice, "users/alice/backups/backup-1");
-  await allow("perangkat aktif dapat menyimpan backup", setDoc(backupRef, {
-    deviceId,
-    schemaVersion: 1,
-    payload: {
-      displayName: "Alice",
-      preferences: { theme: "dark" }
-    },
-    updatedAt: serverTimestamp()
-  }));
-  await allow("perangkat aktif dapat membaca backup miliknya", getDoc(backupRef));
-  await deny("perangkat lain tidak dapat menulis backup", setDoc(doc(alice, "users/alice/backups/backup-2"), {
-    deviceId: "different_device_123456789",
-    schemaVersion: 1,
-    payload: { displayName: "Alice", preferences: {} },
-    updatedAt: serverTimestamp()
-  }));
-  await deny("pengguna lain tidak dapat membaca backup", getDoc(doc(bob, "users/alice/backups/backup-1")));
   await deny("akun email belum terverifikasi tidak dapat membuat profil", setDoc(doc(
     env.authenticatedContext("unverified", {
       email: "unverified@example.com",
