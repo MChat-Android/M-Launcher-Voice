@@ -55,6 +55,12 @@ import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+private data class AdminTotalAccountRow(
+    val uid: String,
+    val text: String,
+    val hasProblem: Boolean
+)
+
 private val Navy = Color(0xFF07111F)
 private val Panel = Color(0xFF111F32)
 private val Cyan = Color(0xFF35D6E8)
@@ -1353,6 +1359,11 @@ private fun MLauncherHome(
     var adminStandardCount by remember { mutableStateOf(0) }
     var adminIntegrityStatus by remember { mutableStateOf("BAHAYA") }
     var adminVipRows by remember { mutableStateOf(listOf<String>()) }
+    var adminTotalAccountRows by remember { mutableStateOf(listOf<AdminTotalAccountRow>()) }
+    var adminProblemAccountUids by remember { mutableStateOf(setOf<String>()) }
+    var accountUidPendingDeletion by remember { mutableStateOf<String?>(null) }
+    var accountDeletionBusy by remember { mutableStateOf(false) }
+    var accountDeletionMessage by remember { mutableStateOf("") }
     var adminActiveVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminVerifiedVipRows by remember { mutableStateOf(listOf<String>()) }
     var adminActiveMismatchNames by remember { mutableStateOf(setOf<String>()) }
@@ -1438,6 +1449,25 @@ private fun MLauncherHome(
             onDispose { }
         } else {
             val db = FirebaseFirestore.getInstance()
+            val accountDirectoryRegistration = db.collection("admin_account_directory")
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null) {
+                        adminTotalCount = snapshot.size()
+                        adminTotalAccountRows = snapshot.documents.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val displayName = document.getString("displayName").orEmpty()
+                            val disabled = document.getBoolean("disabled") == true
+                            val membershipStatus = document.getString("membershipStatus") ?: "STANDARD"
+                            val plan = document.getString("membershipPlan") ?: "Standard"
+                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let {
+                                java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID")).format(it)
+                            } ?: "Tidak ada batas"
+                            val identity = if (displayName.isBlank() || displayName == email) email else "$displayName • $email"
+                            val status = if (disabled) "NONAKTIF" else membershipStatus
+                            AdminTotalAccountRow(document.id, "$identity • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
+                        }.sortedBy { it.text.lowercase(Locale.ROOT) }
+                    }
+                }
             var firstMemberSnapshot = true
             var firstPaymentSnapshot = true
             var latestMemberDocuments: List<com.google.firebase.firestore.DocumentSnapshot>? = null
@@ -1469,6 +1499,19 @@ private fun MLauncherHome(
                 val nameFor: (com.google.firebase.firestore.DocumentSnapshot) -> String = { member ->
                     member.getString("email").orEmpty().ifBlank { member.id }
                 }
+                val verifiedUids = requestIdsByUid.keys
+                val memberByUid = members.associateBy { it.id }
+                val activeMismatchUids = activeForAudit
+                    .filter { it.id !in matchedVerifiedUids }
+                    .map { it.id }.toSet()
+                val verifiedMismatchUids = verifiedUids.filter { uid ->
+                    val member = memberByUid[uid]
+                    member == null || member !in activeForAudit ||
+                        member.getString("verifiedPaymentRequestId").orEmpty() !in requestIdsByUid[uid].orEmpty()
+                }.toSet()
+                val problemUids = activeMismatchUids + verifiedMismatchUids
+                adminProblemAccountUids = problemUids
+                adminTotalAccountRows = adminTotalAccountRows.map { it.copy(hasProblem = it.uid in problemUids) }
                 adminActiveMismatchNames = activeForAudit
                     .filter { it.id !in matchedVerifiedUids }
                     .map { nameFor(it) }.toSet()
@@ -1547,7 +1590,17 @@ private fun MLauncherHome(
                             val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
                             "$email • $status • $plan • Berakhir: $expiry"
                         }
-                        adminTotalCount = snapshot.size()
+                        adminTotalAccountRows = snapshot.documents.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val rawStatus = document.getString("membershipStatus") ?: "FREE"
+                            val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                            val test = document.getBoolean("testMode") == true
+                            val status = if (rawStatus == "ACTIVE" && (test || (expiresAt > 0L && expiresAt <= now)))
+                                "EXPIRED / INACTIVE" else rawStatus
+                            val plan = document.getString("membershipPlan") ?: "Standard"
+                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
+                            AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
+                        }.sortedBy { it.text.lowercase(Locale.ROOT) }
                         adminActiveCount = validActiveDocuments.size
 
                         if (firstMemberSnapshot) {
@@ -1627,6 +1680,7 @@ private fun MLauncherHome(
                     }
                 }
             onDispose {
+                accountDirectoryRegistration.remove()
                 memberRegistration.remove()
                 verifiedIntegrityRegistration.remove()
                 paymentRegistration.remove()
@@ -1676,10 +1730,18 @@ private fun MLauncherHome(
                     val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
                     "$email • $status • $plan • Berakhir: $expiry"
                 }
+                adminTotalAccountRows = snapshot.documents.map { document ->
+                    val email = document.getString("email").orEmpty().ifBlank { document.id }
+                    val rawStatus = document.getString("membershipStatus") ?: "FREE"
+                    val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    val test = document.getBoolean("testMode") == true
+                    val status = if (rawStatus == "ACTIVE" && (test || (expiresAt > 0L && expiresAt <= now)))
+                        "EXPIRED / INACTIVE" else rawStatus
+                    val plan = document.getString("membershipPlan") ?: "Standard"
+                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
+                    AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
+                }.sortedBy { it.text.lowercase(Locale.ROOT) }
                 adminActiveCount = validActiveDocuments.size
-                db.collection("vip_members").count()
-                    .get(com.google.firebase.firestore.AggregateSource.SERVER)
-                    .addOnSuccessListener { adminTotalCount = it.count.toInt() }
                 db.collection("vip_payment_requests")
                     .whereEqualTo("status", "PENDING_REVIEW").count()
                     .get(com.google.firebase.firestore.AggregateSource.SERVER)
@@ -2556,19 +2618,85 @@ private fun MLauncherHome(
                         }
                         if (showAllAccountsDialog) {
                             AlertDialog(
-                                onDismissRequest = { showAllAccountsDialog = false },
+                                onDismissRequest = { if (!accountDeletionBusy) showAllAccountsDialog = false },
                                 title = { Text("DAFTAR TOTAL AKUN", color = Cyan, fontWeight = FontWeight.Bold) },
                                 text = {
                                     Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        if (adminVipRows.isEmpty()) Text("Belum ada data akun yang dimuat.", color = Muted, fontSize = 11.sp)
-                                        else adminVipRows.forEach { item ->
-                                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF172B42))) {
-                                                Text(item, modifier = Modifier.padding(10.dp), color = Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                        if (adminTotalAccountRows.isEmpty()) Text("Belum ada data akun yang dimuat.", color = Muted, fontSize = 11.sp)
+                                        else adminTotalAccountRows.forEach { item ->
+                                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (item.hasProblem) Color(0xFF4A171D) else Color(0xFF172B42))) {
+                                                Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text(item.text, color = if (item.hasProblem) Color(0xFFFF7777) else Color.White, fontSize = 10.sp, lineHeight = 15.sp)
+                                                    if (item.hasProblem) {
+                                                        Text("PERLU DIPERIKSA", color = Color(0xFFFF7777), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { accountUidPendingDeletion = item.uid },
+                                                        enabled = !accountDeletionBusy,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7777))
+                                                    ) { Text("HAPUS AKUN") }
+                                                }
                                             }
                                         }
+                                        if (accountDeletionMessage.isNotBlank()) Text(accountDeletionMessage, color = Cyan, fontSize = 10.sp)
                                     }
                                 },
-                                confirmButton = { OutlinedButton(onClick = { showAllAccountsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
+                                confirmButton = { OutlinedButton(onClick = { showAllAccountsDialog = false }, enabled = !accountDeletionBusy, modifier = Modifier.fillMaxWidth()) { Text("TUTUP") } },
+                                containerColor = Panel
+                            )
+                        }
+                        if (accountUidPendingDeletion != null) {
+                            AlertDialog(
+                                onDismissRequest = { if (!accountDeletionBusy) accountUidPendingDeletion = null },
+                                title = { Text("KONFIRMASI HAPUS AKUN", color = Color(0xFFFF7777), fontWeight = FontWeight.Bold) },
+                                text = { Text("Akun ini akan dihapus dari login M Asisten dan profil keanggotaannya. Identitas pada riwayat pembayaran akan dianonimkan, sedangkan catatan transaksi tetap dipertahankan. Tindakan tidak dapat dibatalkan.", color = Color.White, fontSize = 12.sp) },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            val targetUid = accountUidPendingDeletion ?: return@Button
+                                            val current = FirebaseAuth.getInstance().currentUser
+                                            if (current == null || targetUid == current.uid) {
+                                                accountDeletionMessage = "Akun admin yang sedang digunakan tidak dapat dihapus."
+                                                accountUidPendingDeletion = null
+                                                return@Button
+                                            }
+                                            accountDeletionBusy = true
+                                            current.getIdToken(true).addOnSuccessListener { token ->
+                                                if (token.claims["admin"] != true || !current.email.equals("m.suara.pintar@gmail.com", true)) {
+                                                    accountDeletionBusy = false
+                                                    accountDeletionMessage = "Akses ditolak. Masuk kembali dengan akun admin utama."
+                                                    accountUidPendingDeletion = null
+                                                    return@addOnSuccessListener
+                                                }
+                                                val request = hashMapOf(
+                                                    "targetUid" to targetUid,
+                                                    "requestedByUid" to current.uid,
+                                                    "requestedByEmail" to "m.suara.pintar@gmail.com",
+                                                    "status" to "PENDING",
+                                                    "createdAt" to FieldValue.serverTimestamp()
+                                                )
+                                                FirebaseFirestore.getInstance().collection("admin_account_deletion_requests")
+                                                    .add(request)
+                                                    .addOnSuccessListener {
+                                                        accountDeletionBusy = false
+                                                        accountDeletionMessage = "Permintaan penghapusan diterima. Proses server akan menjalankannya."
+                                                        accountUidPendingDeletion = null
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        accountDeletionBusy = false
+                                                        accountDeletionMessage = "Gagal mengirim permintaan: ${error.localizedMessage ?: "periksa koneksi"}"
+                                                    }
+                                            }.addOnFailureListener { error ->
+                                                accountDeletionBusy = false
+                                                accountDeletionMessage = "Verifikasi admin gagal: ${error.localizedMessage ?: "coba lagi"}"
+                                            }
+                                        },
+                                        enabled = !accountDeletionBusy,
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9E2632))
+                                    ) { Text(if (accountDeletionBusy) "MEMPROSES..." else "YA, HAPUS") }
+                                },
+                                dismissButton = { TextButton(onClick = { accountUidPendingDeletion = null }, enabled = !accountDeletionBusy) { Text("BATAL") } },
                                 containerColor = Panel
                             )
                         }
