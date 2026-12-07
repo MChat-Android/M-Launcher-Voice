@@ -1449,6 +1449,25 @@ private fun MLauncherHome(
             onDispose { }
         } else {
             val db = FirebaseFirestore.getInstance()
+            val accountDirectoryRegistration = db.collection("admin_account_directory")
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null) {
+                        adminTotalCount = snapshot.size()
+                        adminTotalAccountRows = snapshot.documents.map { document ->
+                            val email = document.getString("email").orEmpty().ifBlank { document.id }
+                            val displayName = document.getString("displayName").orEmpty()
+                            val disabled = document.getBoolean("disabled") == true
+                            val membershipStatus = document.getString("membershipStatus") ?: "STANDARD"
+                            val plan = document.getString("membershipPlan") ?: "Standard"
+                            val expiry = document.getTimestamp("expiresAt")?.toDate()?.let {
+                                java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale("id", "ID")).format(it)
+                            } ?: "Tidak ada batas"
+                            val identity = if (displayName.isBlank() || displayName == email) email else "$displayName • $email"
+                            val status = if (disabled) "NONAKTIF" else membershipStatus
+                            AdminTotalAccountRow(document.id, "$identity • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
+                        }.sortedBy { it.text.lowercase(Locale.ROOT) }
+                    }
+                }
             var firstMemberSnapshot = true
             var firstPaymentSnapshot = true
             var latestMemberDocuments: List<com.google.firebase.firestore.DocumentSnapshot>? = null
@@ -1590,7 +1609,6 @@ private fun MLauncherHome(
                             val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatter.format(it) } ?: "Tidak ada batas"
                             AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in adminProblemAccountUids)
                         }.sortedBy { it.text.lowercase(Locale.ROOT) }
-                        adminTotalCount = snapshot.size()
                         adminActiveCount = validActiveDocuments.size
 
                         if (firstMemberSnapshot) {
@@ -1670,6 +1688,7 @@ private fun MLauncherHome(
                     }
                 }
             onDispose {
+                accountDirectoryRegistration.remove()
                 memberRegistration.remove()
                 verifiedIntegrityRegistration.remove()
                 paymentRegistration.remove()
@@ -1733,7 +1752,6 @@ private fun MLauncherHome(
                 adminActiveCount = validActiveDocuments.size
                 db.collection("vip_members").count()
                     .get(com.google.firebase.firestore.AggregateSource.SERVER)
-                    .addOnSuccessListener { adminTotalCount = it.count.toInt() }
                 db.collection("vip_payment_requests")
                     .whereEqualTo("status", "PENDING_REVIEW").count()
                     .get(com.google.firebase.firestore.AggregateSource.SERVER)
