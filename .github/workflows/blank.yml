@@ -39,6 +39,8 @@ jobs:
           # then perform a clean install without running dependency lifecycle scripts.
           npm install --package-lock-only --prefix admin-tools --ignore-scripts --no-audit --no-fund
           npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
+          # Apply semver-compatible security patches only; never force major upgrades.
+          npm audit fix --prefix admin-tools --ignore-scripts --no-fund
           # Verify all modular Firebase Admin entry points used by both operator tools.
           cd admin-tools
           node -e "require('firebase-admin/app'); require('firebase-admin/auth'); require('firebase-admin/firestore'); require('firebase-admin/messaging'); console.log('Firebase Admin modular API imports OK')"
