@@ -1499,6 +1499,8 @@ private fun MLauncherHome(
                 val nameFor: (com.google.firebase.firestore.DocumentSnapshot) -> String = { member ->
                     member.getString("email").orEmpty().ifBlank { member.id }
                 }
+                val verifiedUids = requestIdsByUid.keys
+                val memberByUid = members.associateBy { it.id }
                 val activeMismatchUids = activeForAudit
                     .filter { it.id !in matchedVerifiedUids }
                     .map { it.id }.toSet()
@@ -1509,17 +1511,7 @@ private fun MLauncherHome(
                 }.toSet()
                 val problemUids = activeMismatchUids + verifiedMismatchUids
                 adminProblemAccountUids = problemUids
-                adminTotalAccountRows = members.map { document ->
-                    val email = document.getString("email").orEmpty().ifBlank { document.id }
-                    val rawStatus = document.getString("membershipStatus") ?: "FREE"
-                    val expiresAt = document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                    val test = document.getBoolean("testMode") == true
-                    val status = if (rawStatus == "ACTIVE" && (test || (expiresAt > 0L && expiresAt <= nowForAudit)))
-                        "EXPIRED / INACTIVE" else rawStatus
-                    val plan = document.getString("membershipPlan") ?: "Standard"
-                    val expiry = document.getTimestamp("expiresAt")?.toDate()?.let { formatterForAudit.format(it) } ?: "Tidak ada batas"
-                    AdminTotalAccountRow(document.id, "$email • $status • $plan • Berakhir: $expiry", document.id in problemUids)
-                }.sortedBy { it.text.lowercase(Locale.ROOT) }
+                adminTotalAccountRows = adminTotalAccountRows.map { it.copy(hasProblem = it.uid in problemUids) }
                 adminActiveMismatchNames = activeForAudit
                     .filter { it.id !in matchedVerifiedUids }
                     .map { nameFor(it) }.toSet()
