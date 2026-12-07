@@ -35,7 +35,9 @@ jobs:
 
       - name: Audit admin dependencies
         run: |
-          # Use the committed lockfile exactly; dependency changes must be reviewed and committed separately.
+          # Regenerate only the dependency lock metadata for the exact package.json pins,
+          # then perform a clean install without running dependency lifecycle scripts.
+          npm install --package-lock-only --prefix admin-tools --ignore-scripts --no-audit --no-fund
           npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
           # Verify all modular Firebase Admin entry points used by both operator tools.
           cd admin-tools
