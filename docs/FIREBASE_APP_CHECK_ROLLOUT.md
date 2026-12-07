@@ -19,6 +19,20 @@ Provider: Play Integrity
 5. Build and distribute this SDK-enabled APK. Open the app and exercise sign-in, membership, Firestore reads/writes, and notifications. In App Check metrics, confirm legitimate app requests receive valid tokens.
 6. Only after metrics show legitimate users are passing, enable enforcement for the Firebase products M Asisten actually uses (at minimum Cloud Firestore; review Authentication and Cloud Messaging separately if they are listed). Monitor errors after enforcement.
 
+## Exact advanced settings for the current distribution channel
+
+M Asisten is currently distributed as a direct APK download outside Google Play. For this distribution channel, Firebase's recommended Play Integrity settings are:
+
+- **PLAY_RECOGNIZED:** Not required
+- **LICENSED:** Not required
+- **Minimum device integrity:** Device integrity
+
+Important: if the Firebase Console currently has **PLAY_RECOGNIZED** or **LICENSED** set to Required, direct-installed APK users may be rejected. Change these settings only after confirming that the app is distributed exclusively outside Google Play. If distribution later includes Google Play, reassess the settings using Firebase's current distribution-channel table.
+
+The settings above affect Play Integrity attestation eligibility; they do not turn App Check enforcement on. Keep each Firebase product in Monitoring until valid-token metrics confirm that real users and the currently distributed app version are passing.
+
+Official guidance: https://firebase.google.com/docs/app-check/android/play-integrity-provider
+
 ## Safety / rollback
 
 - Do not enable enforcement before the SDK-enabled APK is distributed and validated.
