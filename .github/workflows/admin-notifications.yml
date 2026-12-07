@@ -28,7 +28,10 @@ jobs:
           cache: npm
           cache-dependency-path: admin-tools/package-lock.json
 
-      - name: Install trusted admin dependencies from lockfile
+      - name: Synchronize trusted admin dependency lock metadata
+        run: npm install --package-lock-only --prefix admin-tools --ignore-scripts --no-audit --no-fund
+
+      - name: Install trusted admin dependencies
         run: npm ci --prefix admin-tools --ignore-scripts --no-audit --no-fund
 
       - name: Send pending admin notifications
