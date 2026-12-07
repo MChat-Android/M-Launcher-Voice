@@ -24,7 +24,7 @@ function anonymizedId(uid) {
 async function claim(ref) {
   return getFirestore().runTransaction(async tx => {
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.get("status") !== "PENDING") return false;
+    if (!snap.exists || !["PENDING", "RETRY"].includes(snap.get("status"))) return false;
     const lease = snap.get("leaseUntil");
     if (lease && lease.toMillis() > Date.now()) return false;
     tx.update(ref, {
