@@ -181,34 +181,6 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
 
       allow delete: if false;
-
-      match /backups/{backupId} {
-        function isActiveDevice() {
-          return signedInAs(userId)
-            && get(/databases/$(database)/documents/users/$(userId))
-              .data.activeDeviceId == request.resource.data.deviceId;
-        }
-
-        allow read: if signedInAs(userId)
-          && get(/databases/$(database)/documents/users/$(userId))
-            .data.activeDeviceId == resource.data.deviceId;
-
-        allow create, update: if isActiveDevice()
-          && request.resource.data.keys().hasOnly([
-            'deviceId', 'schemaVersion', 'payload', 'updatedAt'
-          ])
-          && validDeviceId(request.resource.data.deviceId)
-          && request.resource.data.schemaVersion is int
-          && request.resource.data.payload is map
-          && request.resource.data.updatedAt == request.time
-          && request.resource.data.payload.keys().hasOnly([
-            'displayName', 'preferences'
-          ]);
-
-        allow delete: if signedInAs(userId)
-          && get(/databases/$(database)/documents/users/$(userId))
-            .data.activeDeviceId == resource.data.deviceId;
-      }
     }
   }
 }
